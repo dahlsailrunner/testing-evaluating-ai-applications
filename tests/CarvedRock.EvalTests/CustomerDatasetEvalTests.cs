@@ -76,6 +76,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             var result = await scenario.EvaluateAsync(
                 [new ChatMessage(ChatRole.User, c.Input)],
                 new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)));
+            UsageTracker.AddJudge(result);
 
             foreach (var name in c.Judges)
             {

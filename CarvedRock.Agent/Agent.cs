@@ -47,7 +47,8 @@ public class Agent(IChatClient chatClient,
         stopwatch.Stop();
 
         return new AgentRunResult(response.Text, messages, [.. response.Messages],
-            response.Usage, stopwatch.Elapsed, promptVersion);
+            response.Usage, stopwatch.Elapsed, promptVersion,
+            chatClient.GetService<ChatClientMetadata>()?.DefaultModelId);
     }
 
     // Shared by both run paths so they always use the same tools, prompt, 

@@ -92,7 +92,9 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         await EnsureClientsAsync();
         var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message });
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<AgentRun>())!;
+        var run = (await response.Content.ReadFromJsonAsync<AgentRun>())!;
+        UsageTracker.AddAgent(run);
+        return run;
     }
 
     // Orders can't be deleted, only Placed ones can be cancelled, so "reset" means:
@@ -155,18 +157,27 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // in the same execution in the report.
     private readonly ConcurrentDictionary<string, ReportingConfiguration> _configs = new();
     private ChatConfiguration _judgeChat = null!;
-    private string _storagePath = null!, _executionName = null!;
+    private static string? _storagePath, _executionName;   // static: the session hook below needs them
+
+    // Print and save the token totals once every test has finished.
+    [After(TestSession)]
+    public static void ReportTokenUsage()
+    {
+        Console.WriteLine(UsageTracker.Summary());
+        if (_storagePath is not null && _executionName is not null)
+            UsageTracker.Save(_storagePath, _executionName);
+    }
 
     public ReportingConfiguration ReportingFor(IEnumerable<string> judges)
     {
         var names = judges.Distinct().Order().ToArray();
         return _configs.GetOrAdd(string.Join('+', names), _ =>
             DiskBasedReportingConfiguration.Create(
-                storageRootPath: _storagePath,
+                storageRootPath: _storagePath!,
                 evaluators: names.Select(n => Judges[n].Evaluator),
                 chatConfiguration: _judgeChat,
                 enableResponseCaching: false,
-                executionName: _executionName));
+                executionName: _executionName!));
     }
 
     private void ConfigureReporting()

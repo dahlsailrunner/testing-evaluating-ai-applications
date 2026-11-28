@@ -30,6 +30,15 @@ if (-not (Test-Path $resultsDir)) {
 dotnet tool restore | Out-Null
 dotnet aieval report --path $resultsDir --output $report
 
+# The report has no token totals, so print the latest run's usage (saved by the eval tests).
+$usageFile = Get-ChildItem (Join-Path $resultsDir "usage") -Filter *.json -ErrorAction SilentlyContinue |
+    Sort-Object Name | Select-Object -Last 1
+if ($usageFile) {
+    Write-Host "`nToken usage for execution $($usageFile.BaseName):"
+    (Get-Content $usageFile.FullName -Raw | ConvertFrom-Json).usage |
+        Format-Table role, model, calls, inputTokens, outputTokens, totalTokens -AutoSize
+}
+
 if ($Show) {
     Invoke-Item $report
 }

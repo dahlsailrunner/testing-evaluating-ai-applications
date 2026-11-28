@@ -15,7 +15,8 @@ public record AgentRunResult(
     IReadOnlyList<ChatMessage> Messages,
     UsageDetails? Usage,
     TimeSpan Elapsed,
-    string PromptVersion);
+    string PromptVersion,
+    string? Model = null);
 
 /// <summary>JSON shape returned by <c>POST /agent/run</c>.</summary>
 public record AgentRunResponse(
@@ -24,7 +25,8 @@ public record AgentRunResponse(
     double ElapsedMs,
     AgentUsage? Usage,
     List<AgentMessage> Messages,
-    List<AgentToolCall> ToolCalls);
+    List<AgentToolCall> ToolCalls,
+    string? Model = null);
 
 public record AgentUsage(long? InputTokens, long? OutputTokens, long? TotalTokens);
 
@@ -70,7 +72,7 @@ public static class AgentRunMapper
             : new AgentUsage(run.Usage.InputTokenCount, run.Usage.OutputTokenCount, run.Usage.TotalTokenCount);
 
         return new AgentRunResponse(run.Text, run.PromptVersion, run.Elapsed.TotalMilliseconds,
-            usage, messages, toolCalls);
+            usage, messages, toolCalls, run.Model);
     }
 
     private static string? ResultToString(object? result) => result switch
