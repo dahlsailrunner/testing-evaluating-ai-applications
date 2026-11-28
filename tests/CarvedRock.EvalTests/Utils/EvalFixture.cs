@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Duende.IdentityModel.Client;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
@@ -11,6 +12,7 @@ using Projects;
 using TUnit.Aspire;
 
 namespace CarvedRock.EvalTests.Utils;
+
 public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 {
     protected override TimeSpan ResourceTimeout => TimeSpan.FromMinutes(3);
@@ -20,16 +22,14 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // and wait on it, for every run.
     protected override IEnumerable<string> ResourcesToRemove() => ["mcp-inspector"];
 
-    public ReportingConfiguration Reporting { get; private set; } = null!;
-
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();    // start the whole app, same as AppTests
 
         // "healthy" doesn't mean "ingested" (see below)
-        await WaitForKnowledgeBaseAsync();  
+        await WaitForKnowledgeBaseAsync();
 
-        Reporting = CreateReportingConfiguration();
+        ConfigureReporting();
         await EnsureClientsAsync();   // tokens once, up front (tests run in parallel)
     }
 
@@ -138,7 +138,38 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     private record ApiOrderSummary(int Id, string Status);
     private record ApiProduct(int Id, string Name);
 
-    private ReportingConfiguration CreateReportingConfiguration()
+    // ---- Judges: the one place that defines what each dataset "judges" name means ----
+    // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
+    // evaluator, the metric it produces, and the minimum score that counts as a pass.
+    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore);
+
+    public static readonly IReadOnlyDictionary<string, Judge> Judges =
+        new Dictionary<string, Judge>
+        {
+            ["relevance"] = new(new RelevanceEvaluator(), RelevanceEvaluator.RelevanceMetricName, 4),
+        };
+
+    // A ReportingConfiguration fixes its evaluator list when it is created, so a case
+    // that wants a different set of judges needs a different configuration. Everything
+    // else (storage, judge model, execution name) is shared, so every case still lands
+    // in the same execution in the report.
+    private readonly ConcurrentDictionary<string, ReportingConfiguration> _configs = new();
+    private ChatConfiguration _judgeChat = null!;
+    private string _storagePath = null!, _executionName = null!;
+
+    public ReportingConfiguration ReportingFor(IEnumerable<string> judges)
+    {
+        var names = judges.Distinct().Order().ToArray();
+        return _configs.GetOrAdd(string.Join('+', names), _ =>
+            DiskBasedReportingConfiguration.Create(
+                storageRootPath: _storagePath,
+                evaluators: names.Select(n => Judges[n].Evaluator),
+                chatConfiguration: _judgeChat,
+                enableResponseCaching: false,
+                executionName: _executionName));
+    }
+
+    private void ConfigureReporting()
     {
         // https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries
 
@@ -147,16 +178,12 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         if (string.IsNullOrEmpty(key))
             throw new Exception("Set Parameters:openaiKey - the judge model needs it.");
 
-        // The judge is a different model from the one the agent uses, so it 
+        // The judge is a different model from the one the agent uses, so it
         // isn't grading its own homework.
         var judge = new OpenAIClient(key).GetChatClient("gpt-4o").AsIChatClient();
 
-        return DiskBasedReportingConfiguration.Create(
-            storageRootPath: Path.GetFullPath("../../../../../EvalResults", 
-                                    AppContext.BaseDirectory),
-            evaluators: [new RelevanceEvaluator()],
-            chatConfiguration: new ChatConfiguration(judge),
-            enableResponseCaching: false,
-            executionName: $"{DateTime.Now:yyyyMMddTHHmmss}"); 
+        _judgeChat = new ChatConfiguration(judge);
+        _storagePath = Path.GetFullPath("../../../../../EvalResults", AppContext.BaseDirectory);
+        _executionName = $"{DateTime.Now:yyyyMMddTHHmmss}";
     }
 }

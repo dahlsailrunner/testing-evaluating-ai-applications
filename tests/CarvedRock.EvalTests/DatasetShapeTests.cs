@@ -27,6 +27,10 @@ public class DatasetShapeTests
             if (c.User != "alice") problems.Add($"{c.Id}: user must be alice");
             if (string.IsNullOrWhiteSpace(c.Input)) problems.Add($"{c.Id}: empty input");
 
+            // A typo here would silently skip a judge, so check names against the registry.
+            foreach (var judge in c.Judges.Where(j => !EvalFixture.Judges.ContainsKey(j)))
+                problems.Add($"{c.Id}: unknown judge '{judge}'");
+
             // "A case that can't fail is worthless": a wrong answer must trip something.
             var hasCheck = c.ExpectedFacts.Length > 0 || c.ForbiddenFacts.Length > 0
                            || c.ToolsCalled.Length > 0;

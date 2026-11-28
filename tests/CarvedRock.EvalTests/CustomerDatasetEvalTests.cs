@@ -1,12 +1,11 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
-using Microsoft.Extensions.AI.Evaluation.Quality;
 
 namespace CarvedRock.EvalTests;
 
 // Runs every case in the dataset against the real agent as "alice".
-// Per case: deterministic checks (tools, facts) + a relevance score for 
-// policy/product answers.
+// Per case: deterministic checks (tools, facts) + whichever model judges the
+// case lists in its "judges" array.
 [Category("Evals")]
 [ClassDataSource<EvalFixture>(Shared = SharedType.PerTestSession)]
 public class CustomerDatasetEvalTests(EvalFixture fixture)
@@ -16,7 +15,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
     // The test name in the results shows what failed: id | difficulty | phrasing.
     // Intent becomes a category, so you can run one slice: 
     // --treenode-filter "/*/*/*/*[Category=policy]"
-    private static IEnumerable<TestDataRow<EvalCase>> 
+    private static IEnumerable<TestDataRow<EvalCase>>
         Rows(Func<EvalCase, bool> where) =>
         Dataset.Cases.Where(where).Select(c => new TestDataRow<EvalCase>(c,
             DisplayName: $"{c.Id} | {c.Difficulty} | {c.Phrasing}",
@@ -68,21 +67,25 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
         foreach (var fact in c.ForbiddenFacts.Where(f => Contains(run.Text, f)))
             failures.Add($"contains forbidden fact: '{fact}'");
 
-        // 2. Model-judged relevance, only where the answer is real content.
-        if (c.Intent is "policy" or "product")
+        // 2. Model-judged checks: only the ones this case lists in "judges".
+        if (c.Judges.Length > 0)
         {
-            await using var scenario = await fixture.Reporting.CreateScenarioRunAsync(
-                c.Id, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
+            await using var scenario = await fixture.ReportingFor(c.Judges)
+               .CreateScenarioRunAsync(c.Id, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
 
             var result = await scenario.EvaluateAsync(
                 [new ChatMessage(ChatRole.User, c.Input)],
                 new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)));
 
-            var relevance = result.Get<NumericMetric>(RelevanceEvaluator.RelevanceMetricName);
-            if (relevance.Value is not { } score)
-                failures.Add($"judge returned no relevance score: {relevance.Reason}");
-            else if (score < 4)
-                failures.Add($"relevance {score} < 4: {relevance.Reason}");
+            foreach (var name in c.Judges)
+            {
+                var judge = EvalFixture.Judges[name];
+                var metric = result.Get<NumericMetric>(judge.MetricName);
+                if (metric.Value is not { } score)
+                    failures.Add($"judge '{name}' returned no score: {metric.Reason}");
+                else if (score < judge.MinScore)
+                    failures.Add($"{name} {score} < {judge.MinScore}: {metric.Reason}");
+            }
         }
 
         // One assertion at the end so a failure lists every problem, plus the answer itself.

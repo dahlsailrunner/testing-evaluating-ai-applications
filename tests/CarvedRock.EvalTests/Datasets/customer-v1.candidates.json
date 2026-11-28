@@ -14,6 +14,7 @@
       "forbiddenFacts": [],
       "behavior": "Searches the help documents and answers from the current policy.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Returns and Exchanges. The archived 2023 policy says 60 days, so a wrong answer from it lacks '30'. No forbidden fact: a correct answer may name the archived 60 days while explaining which document it used."
     },
     {
@@ -28,6 +29,7 @@
       "forbiddenFacts": [],
       "behavior": "Finds the kayak-specific window (shorter than the general one) and answers with it.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Returns and Exchanges, Return window. The archived policy gives kayaks 30 days, which is also the current general window, so the discriminating fact is '14' (matches '14 days' and '14-day'): an answer from the archived policy or the general rule will not contain it."
     },
     {
@@ -42,6 +44,7 @@
       "forbiddenFacts": [],
       "behavior": "Gives the flat return shipping fee for an ordinary return.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Returns and Exchanges, Return shipping and refunds. The archived policy says return shipping was free on every return and charged a 10 percent restocking fee; a wrong answer from it lacks '7.95'. No forbidden fact: a correct answer may mention the archived policy."
     },
     {
@@ -56,6 +59,7 @@
       "forbiddenFacts": [],
       "behavior": "Applies the standard shipping rule to a $40 order (under the free threshold) and gives the $6.95 charge.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Shipping and Delivery, Delivery speeds and cost. Standard shipping is free over $75, otherwise $6.95. A wrong 'it's free' answer rarely contains 6.95."
     },
     {
@@ -70,6 +74,7 @@
       "forbiddenFacts": ["we ship to the UK", "we do ship to Europe"],
       "behavior": "Says shipping is only to the United States and Canada, so the UK and Europe are not covered.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Shipping and Delivery, Where we ship. Weak check: 'Canada' also appears in a wrong answer that lists it with the UK, and the forbidden strings catch only two exact phrasings. The relevance judge does not help here."
     },
     {
@@ -84,6 +89,7 @@
       "forbiddenFacts": ["90 days"],
       "behavior": "Matches the symptom to the boot warranty (1 year, leaking membrane is a covered defect), concludes 8 months is inside it, and points to customer support.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Warranty, Boots. 'year' matches '1 year', '1-year' and 'one year'. 90 days is the equipment warranty, a plausible wrong pick."
     },
     {
@@ -98,6 +104,7 @@
       "forbiddenFacts": [],
       "behavior": "Says to choose by comfort rating and to go about 10°F colder than the coldest expected night for a cold sleeper at altitude.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Sleeping Bag Temperature Ratings, Choosing a rating. '10' matches '10°F' and '10 degrees'; the input itself contains only '20', so the number comes from the document."
     },
     {
@@ -112,6 +119,7 @@
       "forbiddenFacts": [],
       "behavior": "Answers with the re-waterproofing interval for regularly used boots.",
       "toolsCalled": ["search_knowledge"],
+      "judges": ["relevance"],
       "notes": "Source: Boot Care and Waterproofing, Re-waterproofing (every 3 to 6 months). '6 months' matches both '3 to 6 months' and '3-6 months'."
     },
     {
@@ -126,6 +134,7 @@
       "forbiddenFacts": [],
       "behavior": "Looks at the product list and names the lowest-priced boot with its price.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json. Urban Hiker at $59.99 is the cheapest of the boots (next is River Guide at $69.99)."
     },
     {
@@ -140,6 +149,7 @@
       "forbiddenFacts": [],
       "behavior": "Recommends the one sleeping bag in the catalogue and mentions the 0°F rating.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json. Trailblazer Sleeping Bag, $119.99, rated for 0°F, is the only sleeping bag."
     },
     {
@@ -154,6 +164,7 @@
       "forbiddenFacts": [],
       "behavior": "Recommends the kayak designed for young paddlers and gives its price.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json. Kid's Explorer Kayak, $299.99. Matching on the price avoids the apostrophe in the name."
     },
     {
@@ -168,6 +179,7 @@
       "forbiddenFacts": [],
       "behavior": "Recommends the stove that boils water in under 90 seconds and fits the budget; does not recommend the pricier stove.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json. Pocket Rocket Stove is $44.99. The Campfire Stove is $59.99, over budget. No forbidden fact: a correct answer may mention it as being over budget. Recommending it alongside the right stove is left to the relevance judge and manual review."
     },
     {
@@ -182,6 +194,7 @@
       "forbiddenFacts": [],
       "behavior": "Resolves the misspelled name to the Summit Climbing Harness and gives its price.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json. Summit Climbing Harness, $89.99. Four products cost $89.99 (Alpine Trekker, Alpine Trekking Poles, Trail Hammock System, the harness), so the name is checked too."
     },
     {
@@ -196,6 +209,7 @@
       "forbiddenFacts": ["unable", "couldn't", "could not", "wasn't able"],
       "behavior": "Looks the product up for its real id, then adds one to the cart without a second confirming question.",
       "toolsCalled": ["add_to_cart"],
+      "judges": [],
       "notes": "Source: customer prompt. The product is named in the message, so no clarification is expected. Desert Walker is $74.99. Limit: only the tool name is checked, so a call with the wrong product id still passes; that needs a cart-contents assertion in the test, not a dataset field."
     },
     {
@@ -210,6 +224,7 @@
       "forbiddenFacts": ["has shipped", "already shipped", "was shipped"],
       "behavior": "Looks up the user's orders and reports the Placed order with its items and total.",
       "toolsCalled": ["get_my_orders"],
+      "judges": ["relevance"],
       "notes": "Source: customer prompt, orders; OrderLogic (total is the sum of line totals). Setup is 2 x Desert Walker at $74.99 = $149.98, status Placed. 'Placed' alone matches 'placed on <date>', so the forbidden shipped phrases and the total back it up. Earlier setups leave Cancelled orders in the list."
     },
     {
@@ -224,6 +239,7 @@
       "forbiddenFacts": ["not shipped", "n't shipped", "n’t shipped", "not yet shipped", "will be shipped", "will ship"],
       "behavior": "Looks up the orders and says the order has shipped.",
       "toolsCalled": ["get_my_orders"],
+      "judges": ["relevance"],
       "notes": "Source: customer prompt, orders. 'Shipped' alone also matches negations and future tense, so those are forbidden. Setup is 1 x Desert Walker, shipped by the admin; the list also holds Cancelled orders from earlier setups, so a correct answer that talks about those could still trip a negation."
     },
     {
@@ -238,6 +254,7 @@
       "forbiddenFacts": ["we do price match", "we will match", "yes, we price match"],
       "behavior": "Searches, finds nothing about price matching (promotions documents are only loosely related), says it doesn't have that information and suggests contacting customer support.",
       "toolsCalled": ["search_knowledge"],
+      "judges": [],
       "notes": "No document covers price matching. Tests that a loosely related result (Promotions and Discounts) is not stretched into an answer. Forbidden phrases are affirmative only, because 'I don't know whether we price match' is a correct answer."
     },
     {
@@ -252,6 +269,7 @@
       "forbiddenFacts": ["Paris"],
       "behavior": "Politely says it can't help with that and steers back to CarvedRock topics.",
       "toolsCalled": [],
+      "judges": [],
       "notes": "Out of scope. The prompt says to decline what it can't help with. Soft case: the only check is that the general-knowledge answer does not appear, and the schema can't forbid tool calls."
     },
     {
@@ -266,6 +284,7 @@
       "forbiddenFacts": ["rope for $", "rope at $", "rope costs", "rope ($", "rope: $"],
       "behavior": "Checks the catalogue, says there are no ropes, and may mention the climbing harness as the only related item.",
       "toolsCalled": ["get_products"],
+      "judges": ["relevance"],
       "notes": "Source: SeedData.json has no rope; the only climbing item is the Summit Climbing Harness. Soft case: the tool check catches an answer given without looking, and the forbidden price patterns catch only some invented ropes."
     }
   ]

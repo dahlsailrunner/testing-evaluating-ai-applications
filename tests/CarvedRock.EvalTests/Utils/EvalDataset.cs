@@ -16,6 +16,7 @@ public record EvalCase(
     string[] ForbiddenFacts,
     string Behavior,  // for humans (and later, a judge); not checked in code yet
     string[] ToolsCalled,
+    string[] Judges,      // model-judged checks for this case; names from EvalFixture.Judges ([] = none)
     string Notes);
 
 public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)

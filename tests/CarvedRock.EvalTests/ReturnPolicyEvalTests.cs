@@ -25,8 +25,8 @@ public class ReturnPolicyEvalTests(EvalFixture fixture)
                         .Contains("search_knowledge");
 
         // 2. Model-judged: does the answer actually address the question?
-        // evaluators configured in the Reporting property
-        await using var scenario = await fixture.Reporting.CreateScenarioRunAsync(
+        // evaluators come from the central judge registry in EvalFixture
+        await using var scenario = await fixture.ReportingFor(["relevance"]).CreateScenarioRunAsync(
             "ReturnPolicy.UnwornBoots", additionalTags: [run.PromptVersion]);
 
         var result = await scenario.EvaluateAsync(
