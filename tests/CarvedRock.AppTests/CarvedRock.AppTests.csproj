@@ -11,8 +11,8 @@
     <PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
     <PackageReference Include="Bogus" Version="35.6.5" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
-    <PackageReference Include="TUnit.Aspire" Version="1.85.0" />
-    <PackageReference Include="TUnit.Playwright" Version="1.85.0" />
+    <PackageReference Include="TUnit.Aspire" Version="1.90.0" />
+    <PackageReference Include="TUnit.Playwright" Version="1.90.0" />
   </ItemGroup>
 
   <ItemGroup>

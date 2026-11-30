@@ -70,8 +70,15 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
         // 2. Model-judged checks: only the ones this case lists in "judges".
         if (c.Judges.Length > 0)
         {
+            // The AI eval report groups scenarios by the part before the first '.', so turn the
+            // intent prefix of the case id ("policy-return-window-boots") into a category
+            // ("policy.return-window-boots").
+            var scenarioName = c.Id.StartsWith(c.Intent + "-")
+                ? $"{c.Intent}.{c.Id[(c.Intent.Length + 1)..]}"
+                : $"{c.Intent}.{c.Id}";
+
             await using var scenario = await fixture.ReportingFor(c.Judges)
-               .CreateScenarioRunAsync(c.Id, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
+               .CreateScenarioRunAsync(scenarioName, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
 
             var result = await scenario.EvaluateAsync(
                 [new ChatMessage(ChatRole.User, c.Input)],
