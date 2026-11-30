@@ -61,26 +61,9 @@ if ($IncludeEvals) {
     & (Join-Path $PSScriptRoot "eval-report.ps1") -Show:$ShowReports
 }
 
-if ($Dashboard) {
-    # Each test in the TUnit report carries its traceId, and the dashboard opens a trace by id, so
-    # every failure gets a direct link to "why did this happen?". (The dashboard's search box
-    # doesn't reliably find a trace by id.)
-    $failed = Get-ChildItem (Join-Path $aggregateDir "*.tunit-report.json") -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            $report = Get-Content $_.FullName -Raw | ConvertFrom-Json
-            foreach ($group in $report.groups) {
-                $group.tests | Where-Object { $_.status -notin "passed", "skipped" } |
-                    ForEach-Object { [pscustomobject]@{ Project = $report.assemblyName; Test = $_.displayName; Trace = "$dashboardUrl/traces/detail/$($_.traceId)" } }
-            }
-        }
-    if ($failed) {
-        Write-Host "`nFailed tests and their traces:"
-        $failed | Format-List
-    }
-
+if ($Dashboard) {    
     Write-Host "`nAspire dashboard (left running): $dashboardUrl"
-    Write-Host "Stop it (and discard its telemetry) with:"
-    Write-Host "  Get-NetTCPConnection -LocalPort 18888,4317,4318 -State Listen | Select-Object -ExpandProperty OwningProcess -Unique | Stop-Process -ErrorAction SilentlyContinue"
+    Write-Host "Stop it (and discard its telemetry) by closing the window that opened for it."
     if ($ShowReports) { Start-Process $dashboardUrl }   # a URL, not a path, so not Invoke-Item
 }
 
