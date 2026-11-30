@@ -89,7 +89,8 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             }
         }
 
-        // One assertion at the end so a failure lists every problem, plus the answer itself.
+        // One assertion at the end so a failure lists every problem, 
+        // plus the answer itself.
         await Assert.That(failures)
             .IsEmpty()
             .Because($"Answer was: {run.Text}");
