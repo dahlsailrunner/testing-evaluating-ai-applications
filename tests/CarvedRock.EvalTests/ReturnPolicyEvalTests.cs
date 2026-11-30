@@ -19,20 +19,22 @@ public class ReturnPolicyEvalTests(EvalFixture fixture)
         var response = await fixture.CreateHttpClient("agent")
             .PostAsJsonAsync("/agent/run", new { message = question });
         var run = (await response.Content.ReadFromJsonAsync<AgentRun>())!;
+        UsageTracker.AddAgent(run);
 
         // 1. Deterministic: did it look the answer up?
         await Assert.That(run.ToolCalls.Select(t => t.Name))
                         .Contains("search_knowledge");
 
         // 2. Model-judged: does the answer actually address the question?
-        // evaluators configured in the Reporting property
-        await using var scenario = await fixture.Reporting.CreateScenarioRunAsync(
+        // evaluators come from the central judge registry in EvalFixture
+        await using var scenario = await fixture.ReportingFor(["relevance"]).CreateScenarioRunAsync(
             "ReturnPolicy.UnwornBoots", additionalTags: [run.PromptVersion]);
 
         var result = await scenario.EvaluateAsync(
             [new ChatMessage(ChatRole.User, question)],
             new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)));
 
+        UsageTracker.AddJudge(result);
         var relevance = result.Get<NumericMetric>
                 (RelevanceEvaluator.RelevanceMetricName);
 
@@ -46,5 +48,7 @@ public class ReturnPolicyEvalTests(EvalFixture fixture)
 
 // Local copy of the JSON contract, on purpose (same convention as AppTests).
 public record AgentRun(string Text, string PromptVersion,
-                        List<AgentToolCall> ToolCalls);
+                        List<AgentToolCall> ToolCalls,
+                        AgentUsage? Usage = null, string? Model = null);
+public record AgentUsage(long? InputTokens, long? OutputTokens, long? TotalTokens);
 public record AgentToolCall(string Name);

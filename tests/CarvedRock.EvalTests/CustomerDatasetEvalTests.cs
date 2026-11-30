@@ -1,0 +1,101 @@
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.AI.Evaluation;
+
+namespace CarvedRock.EvalTests;
+
+// Runs every case in the dataset against the real agent as "alice".
+// Per case: deterministic checks (tools, facts) + whichever model judges the
+// case lists in its "judges" array.
+[Category("Evals")]
+[ClassDataSource<EvalFixture>(Shared = SharedType.PerTestSession)]
+public class CustomerDatasetEvalTests(EvalFixture fixture)
+{
+    private static readonly EvalDataset Dataset = EvalDataset.Load();
+
+    // The test name in the results shows what failed: id | difficulty | phrasing.
+    // Intent becomes a category, so you can run one slice: 
+    // --treenode-filter "/*/*/*/*[Category=policy]"
+    private static IEnumerable<TestDataRow<EvalCase>>
+        Rows(Func<EvalCase, bool> where) =>
+        Dataset.Cases.Where(where).Select(c => new TestDataRow<EvalCase>(c,
+            DisplayName: $"{c.Id} | {c.Difficulty} | {c.Phrasing}",
+            Categories: [c.Intent]));
+
+    // Read-only questions: safe to run in parallel.
+    public static IEnumerable<TestDataRow<EvalCase>> StatelessCases() =>
+        Rows(c => c.Intent != "cart-order");
+
+    // Touch alice's cart/orders, so they run one at a time, each 
+    // starting from a clean slate.
+    public static IEnumerable<TestDataRow<EvalCase>> StatefulCases() =>
+        Rows(c => c.Intent == "cart-order" && c.Setup != "shipped-order");
+
+    // A shipped order can never be removed, so these run last (Order = 2) 
+    // or they would show up in the other cases' order lists.
+    public static IEnumerable<TestDataRow<EvalCase>> ShippedCases() =>
+        Rows(c => c.Setup == "shipped-order");
+
+    [Test]
+    [MethodDataSource(nameof(StatelessCases))]
+    public Task Stateless(EvalCase c) => RunAsync(c);
+
+    [Test]
+    [NotInParallel("alice-state", Order = 1)]
+    [MethodDataSource(nameof(StatefulCases))]
+    public Task Stateful(EvalCase c) => RunAsync(c);
+
+    [Test]
+    [NotInParallel("alice-state", Order = 2)]
+    [MethodDataSource(nameof(ShippedCases))]
+    public Task Shipped(EvalCase c) => RunAsync(c);
+
+    private async Task RunAsync(EvalCase c)
+    {
+        if (c.Intent == "cart-order")
+            await fixture.PrepareAliceStateAsync(c.Setup);
+
+        var run = await fixture.RunAgentAsAliceAsync(c.Input);
+        var failures = new List<string>();
+
+        // 1. Deterministic: tools, required facts, forbidden facts.
+        var called = run.ToolCalls.Select(t => t.Name).ToList();
+        foreach (var tool in c.ToolsCalled.Where(t => !called.Contains(t)))
+            failures.Add($"expected tool not called: {tool} (called: {string.Join(", ", called)})");
+
+        foreach (var fact in c.ExpectedFacts.Where(f => !Contains(run.Text, f)))
+            failures.Add($"missing expected fact: '{fact}'");
+        foreach (var fact in c.ForbiddenFacts.Where(f => Contains(run.Text, f)))
+            failures.Add($"contains forbidden fact: '{fact}'");
+
+        // 2. Model-judged checks: only the ones this case lists in "judges".
+        if (c.Judges.Length > 0)
+        {
+            await using var scenario = await fixture.ReportingFor(c.Judges)
+               .CreateScenarioRunAsync(c.Id, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
+
+            var result = await scenario.EvaluateAsync(
+                [new ChatMessage(ChatRole.User, c.Input)],
+                new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)));
+            UsageTracker.AddJudge(result);
+
+            foreach (var name in c.Judges)
+            {
+                var judge = EvalFixture.Judges[name];
+                var metric = result.Get<NumericMetric>(judge.MetricName);
+                if (metric.Value is not { } score)
+                    failures.Add($"judge '{name}' returned no score: {metric.Reason}");
+                else if (score < judge.MinScore)
+                    failures.Add($"{name} {score} < {judge.MinScore}: {metric.Reason}");
+            }
+        }
+
+        // One assertion at the end so a failure lists every problem, 
+        // plus the answer itself.
+        await Assert.That(failures)
+            .IsEmpty()
+            .Because($"Answer was: {run.Text}");
+    }
+
+    private static bool Contains(string text, string fact) =>
+        text.Contains(fact, StringComparison.OrdinalIgnoreCase);
+}

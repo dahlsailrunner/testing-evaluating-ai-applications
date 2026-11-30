@@ -134,8 +134,8 @@ public class AppFixture : AspireFixture<CarvedRock_AppHost>
 
         if (response.IsError)
         {
-            throw new Exception($"Error retrieving access " +
-                        "token for clientId {clientId}: {response.Error}");
+            throw new Exception("Error retrieving access " +
+                        $"token for clientId {clientId}: {response.Error}");
         }
 
         return response.AccessToken!;

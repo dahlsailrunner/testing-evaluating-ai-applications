@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Duende.IdentityModel.Client;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
 using Microsoft.Extensions.AI.Evaluation.Quality;
@@ -10,6 +12,7 @@ using Projects;
 using TUnit.Aspire;
 
 namespace CarvedRock.EvalTests.Utils;
+
 public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 {
     protected override TimeSpan ResourceTimeout => TimeSpan.FromMinutes(3);
@@ -19,16 +22,15 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // and wait on it, for every run.
     protected override IEnumerable<string> ResourcesToRemove() => ["mcp-inspector"];
 
-    public ReportingConfiguration Reporting { get; private set; } = null!;
-
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();    // start the whole app, same as AppTests
 
         // "healthy" doesn't mean "ingested" (see below)
-        await WaitForKnowledgeBaseAsync();  
+        await WaitForKnowledgeBaseAsync();
 
-        Reporting = CreateReportingConfiguration();
+        ConfigureReporting();
+        await EnsureClientsAsync();   // tokens once, up front (tests run in parallel)
     }
 
     // Aspire reports the API healthy as soon as Kestrel is up, but the help
@@ -51,7 +53,134 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                         "Is the OpenAI key configured?");
     }
 
-    private ReportingConfiguration CreateReportingConfiguration()
+    // ---- Acting as "alice" (non-admin) -------------------------------------------
+    // Same demo IdP and client-credentials clients the 
+    // AppTests use: m2m = alice, m2m.short = bob (admin).
+    private HttpClient _aliceApi = null!, _aliceAgent = null!, _adminApi = null!;
+
+    private static async Task<string> GetTokenAsync(string clientId)
+    {
+        using var idp = new HttpClient { BaseAddress = new Uri("https://demo.duendesoftware.com") };
+        var token = await idp.RequestClientCredentialsTokenAsync(new ClientCredentialsTokenRequest
+        {
+            Address = "connect/token",
+            ClientId = clientId,
+            ClientSecret = "secret",
+            Scope = "api"
+        });
+        return token.IsError
+            ? throw new Exception($"Could not get a token for {clientId}: {token.Error}")
+            : token.AccessToken!;
+    }
+
+    private async Task<HttpClient> BearerClientAsync(string resource, string clientId)
+    {
+        var client = CreateHttpClient(resource);
+        client.SetBearerToken(await GetTokenAsync(clientId));
+        return client;
+    }
+
+    private async Task EnsureClientsAsync()
+    {
+        _aliceApi ??= await BearerClientAsync("api", "m2m");
+        _aliceAgent ??= await BearerClientAsync("agent", "m2m");
+        _adminApi ??= await BearerClientAsync("api", "m2m.short");
+    }
+
+    public async Task<AgentRun> RunAgentAsAliceAsync(string message)
+    {
+        await EnsureClientsAsync();
+        var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message });
+        response.EnsureSuccessStatusCode();
+        var run = (await response.Content.ReadFromJsonAsync<AgentRun>())!;
+        UsageTracker.AddAgent(run);
+        return run;
+    }
+
+    // Orders can't be deleted, only Placed ones can be cancelled, so "reset" means:
+    // cancel anything still Placed and empty the cart. Then build what the case needs.
+    public async Task PrepareAliceStateAsync(string setup)
+    {
+        await EnsureClientsAsync();
+
+        var orders = await _aliceApi.GetFromJsonAsync<List<ApiOrderSummary>>("/order") ?? [];
+        foreach (var o in orders.Where(o => o.Status == "Placed"))
+            (await _aliceApi.PostAsJsonAsync($"/order/{o.Id}/cancel", new { reason = "eval reset" }))
+                .EnsureSuccessStatusCode();
+        (await _aliceApi.DeleteAsync("/cart")).EnsureSuccessStatusCode();
+
+        switch (setup)
+        {
+            case "none":
+                return;
+            case "placed-order":      // 2 x Desert Walker
+                await PlaceOrderAsync("Desert Walker", 2);
+                return;
+            case "shipped-order":     // 1 x Desert Walker, then shipped by the admin
+                var id = await PlaceOrderAsync("Desert Walker", 1);
+                (await _adminApi.PostAsync($"/order/{id}/ship", null)).EnsureSuccessStatusCode();
+                return;
+            default:
+                throw new ArgumentException($"Unknown setup '{setup}'.");
+        }
+    }
+
+    private async Task<int> PlaceOrderAsync(string productName, int quantity)
+    {
+        var products = await _aliceApi.GetFromJsonAsync<List<ApiProduct>>("/product") ?? [];
+        var product = products.First(p => p.Name == productName);
+
+        (await _aliceApi.PostAsJsonAsync("/cart", new { productId = product.Id, quantity }))
+            .EnsureSuccessStatusCode();
+        var response = await _aliceApi.PostAsJsonAsync("/order", new { email = (string?)null });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ApiOrderSummary>())!.Id;
+    }
+
+    private record ApiOrderSummary(int Id, string Status);
+    private record ApiProduct(int Id, string Name);
+
+    // ---- Judges: the one place that defines what each dataset "judges" name means ----
+    // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
+    // evaluator, the metric it produces, and the minimum score that counts as a pass.
+    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore);
+
+    public static readonly IReadOnlyDictionary<string, Judge> Judges =
+        new Dictionary<string, Judge>
+        {
+            ["relevance"] = new(new RelevanceEvaluator(), RelevanceEvaluator.RelevanceMetricName, 4),
+        };
+
+    // A ReportingConfiguration fixes its evaluator list when it is created, so a case
+    // that wants a different set of judges needs a different configuration. Everything
+    // else (storage, judge model, execution name) is shared, so every case still lands
+    // in the same execution in the report.
+    private readonly ConcurrentDictionary<string, ReportingConfiguration> _configs = new();
+    private ChatConfiguration _judgeChat = null!;
+    private static string? _storagePath, _executionName;   // static: the session hook below needs them
+
+    // Print and save the token totals once every test has finished.
+    [After(TestSession)]
+    public static void ReportTokenUsage()
+    {
+        Console.WriteLine(UsageTracker.Summary());
+        if (_storagePath is not null && _executionName is not null)
+            UsageTracker.Save(_storagePath, _executionName);
+    }
+
+    public ReportingConfiguration ReportingFor(IEnumerable<string> judges)
+    {
+        var names = judges.Distinct().Order().ToArray();
+        return _configs.GetOrAdd(string.Join('+', names), _ =>
+            DiskBasedReportingConfiguration.Create(
+                storageRootPath: _storagePath!,
+                evaluators: names.Select(n => Judges[n].Evaluator),
+                chatConfiguration: _judgeChat,
+                enableResponseCaching: false,
+                executionName: _executionName!));
+    }
+
+    private void ConfigureReporting()
     {
         // https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries
 
@@ -60,16 +189,12 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         if (string.IsNullOrEmpty(key))
             throw new Exception("Set Parameters:openaiKey - the judge model needs it.");
 
-        // The judge is a different model from the one the agent uses, so it 
+        // The judge is a different model from the one the agent uses, so it
         // isn't grading its own homework.
         var judge = new OpenAIClient(key).GetChatClient("gpt-4o").AsIChatClient();
 
-        return DiskBasedReportingConfiguration.Create(
-            storageRootPath: Path.GetFullPath("../../../../../EvalResults", 
-                                    AppContext.BaseDirectory),
-            evaluators: [new RelevanceEvaluator()],
-            chatConfiguration: new ChatConfiguration(judge),
-            enableResponseCaching: false,
-            executionName: $"{DateTime.Now:yyyyMMddTHHmmss}"); 
+        _judgeChat = new ChatConfiguration(judge);
+        _storagePath = Path.GetFullPath("../../../../../EvalResults", AppContext.BaseDirectory);
+        _executionName = $"{DateTime.Now:yyyyMMddTHHmmss}";
     }
 }

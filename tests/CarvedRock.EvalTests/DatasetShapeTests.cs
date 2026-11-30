@@ -1,0 +1,42 @@
+namespace CarvedRock.EvalTests;
+
+// Fast and free: no app, no LLM. Catches a malformed dataset before an expensive 
+// run.
+// Not tagged "Evals", so it runs in a normal test run.
+public class DatasetShapeTests
+{
+    private static readonly string[] Intents = ["policy", "product", "cart-order", "decline"];
+    private static readonly string[] Difficulties = ["easy", "medium", "hard"];
+    private static readonly string[] Setups = ["none", "placed-order", "shipped-order"];
+
+    [Test]
+    public async Task DatasetIsWellFormed()
+    {
+        var dataset = EvalDataset.Load();
+        var problems = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(dataset.DatasetVersion)) problems.Add("missing datasetVersion");
+        foreach (var dup in dataset.Cases.GroupBy(c => c.Id).Where(g => g.Count() > 1))
+            problems.Add($"duplicate id: {dup.Key}");
+
+        foreach (var c in dataset.Cases)
+        {
+            if (!Intents.Contains(c.Intent)) problems.Add($"{c.Id}: unknown intent '{c.Intent}'");
+            if (!Difficulties.Contains(c.Difficulty)) problems.Add($"{c.Id}: unknown difficulty '{c.Difficulty}'");
+            if (!Setups.Contains(c.Setup)) problems.Add($"{c.Id}: unknown setup '{c.Setup}'");
+            if (c.User != "alice") problems.Add($"{c.Id}: user must be alice");
+            if (string.IsNullOrWhiteSpace(c.Input)) problems.Add($"{c.Id}: empty input");
+
+            // A typo here would silently skip a judge, so check names against the registry.
+            foreach (var judge in c.Judges.Where(j => !EvalFixture.Judges.ContainsKey(j)))
+                problems.Add($"{c.Id}: unknown judge '{judge}'");
+
+            // "A case that can't fail is worthless": a wrong answer must trip something.
+            var hasCheck = c.ExpectedFacts.Length > 0 || c.ForbiddenFacts.Length > 0
+                           || c.ToolsCalled.Length > 0;
+            if (!hasCheck) problems.Add($"{c.Id}: no deterministic check");
+        }
+
+        await Assert.That(problems).IsEmpty();
+    }
+}

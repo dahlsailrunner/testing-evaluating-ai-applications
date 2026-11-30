@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Quality" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Reporting" Version="11.0.0" />
@@ -18,6 +19,11 @@
   <ItemGroup>
     <!-- The test talks to the running agent over HTTP by resource name; the AppHost is all it needs. -->
     <ProjectReference Include="..\..\CarvedRock.AppHost\CarvedRock.AppHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The dataset files are read at run time from next to the test assembly. -->
+    <None Include="Datasets\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
