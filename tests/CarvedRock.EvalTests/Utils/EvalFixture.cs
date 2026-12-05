@@ -143,12 +143,20 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // ---- Judges: the one place that defines what each dataset "judges" name means ----
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
     // evaluator, the metric it produces, and the minimum score that counts as a pass.
-    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore);
+    // Some evaluators need more than the question and the answer. "Context" builds that extra
+    // input from the agent's run; it is null for judges (like relevance) that don't need any.
+    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore,
+                        Func<AgentRun, EvaluationContext>? Context = null);
 
     public static readonly IReadOnlyDictionary<string, Judge> Judges =
         new Dictionary<string, Judge>
         {
             ["relevance"] = new(new RelevanceEvaluator(), RelevanceEvaluator.RelevanceMetricName, 4),
+
+            // Does the answer stay within what the agent was shown? Judged against the chunks
+            // that search_knowledge actually returned in this run.
+            ["groundedness"] = new(new GroundednessEvaluator(), GroundednessEvaluator.GroundednessMetricName, 4,
+                run => new GroundednessEvaluatorContext(RetrievedContext.Render(run))),
         };
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case

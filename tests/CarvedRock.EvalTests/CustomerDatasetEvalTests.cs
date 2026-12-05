@@ -80,9 +80,17 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             await using var scenario = await fixture.ReportingFor(c.Judges)
                .CreateScenarioRunAsync(scenarioName, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
 
+            // Judges that need more than the question and answer (groundedness needs what the
+            // agent retrieved) build their extra input from the run.
+            var context = c.Judges
+                .Select(name => EvalFixture.Judges[name].Context?.Invoke(run))
+                .OfType<EvaluationContext>()
+                .ToList();
+
             var result = await scenario.EvaluateAsync(
                 [new ChatMessage(ChatRole.User, c.Input)],
-                new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)));
+                new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)),
+                additionalContext: context);
             UsageTracker.AddJudge(result);
 
             foreach (var name in c.Judges)

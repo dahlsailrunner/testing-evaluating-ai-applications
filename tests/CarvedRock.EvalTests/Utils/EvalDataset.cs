@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace CarvedRock.EvalTests.Utils;
 
-// One row of the dataset. Matches Datasets/customer-v2.json (v1 stays beside it, unchanged)
+// One row of the dataset. Matches Datasets/customer-v3.json (earlier versions stay beside it, unchanged)
 // (JSON property names are camelCase; matching is case-insensitive).
 public record EvalCase(
     string Id,
@@ -22,7 +22,7 @@ public record EvalCase(
 
 public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)
 {
-    public const string FileName = "customer-v2.json";
+    public const string FileName = "customer-v3.json";
 
     private static readonly JsonSerializerOptions Options = 
         new(JsonSerializerDefaults.Web);

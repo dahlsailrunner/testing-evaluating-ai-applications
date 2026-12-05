@@ -38,6 +38,12 @@ public class DatasetShapeTests
             if (c.Intent == "policy" && c.ExpectedDocuments.Length == 0)
                 problems.Add($"{c.Id}: a policy case must name the document(s) that answer it");
 
+            // Groundedness is judged against what search_knowledge returned. A case that doesn't
+            // expect that tool call has nothing to be grounded in, and would fail for a reason
+            // that is about the dataset, not the model.
+            if (c.Judges.Contains("groundedness") && !c.ToolsCalled.Contains("search_knowledge"))
+                problems.Add($"{c.Id}: 'groundedness' needs 'search_knowledge' in toolsCalled");
+
             // "A case that can't fail is worthless": a wrong answer must trip something.
             var hasCheck = c.ExpectedFacts.Length > 0 || c.ForbiddenFacts.Length > 0
                            || c.ToolsCalled.Length > 0;
