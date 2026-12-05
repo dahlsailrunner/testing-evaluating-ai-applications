@@ -155,7 +155,8 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
             // Does the answer stay within what the agent was shown? Judged against the chunks
             // that search_knowledge actually returned in this run.
-            ["groundedness"] = new(new GroundednessEvaluator(), GroundednessEvaluator.GroundednessMetricName, 4,
+            ["groundedness"] = new(new GroundednessEvaluator(), 
+                                GroundednessEvaluator.GroundednessMetricName, 4,
                 run => new GroundednessEvaluatorContext(RetrievedContext.Render(run))),
         };
 

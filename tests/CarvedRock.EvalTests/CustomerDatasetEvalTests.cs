@@ -78,7 +78,8 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                 : $"{c.Intent}.{c.Id}";
 
             await using var scenario = await fixture.ReportingFor(c.Judges)
-               .CreateScenarioRunAsync(scenarioName, additionalTags: [run.PromptVersion, Dataset.DatasetVersion]);
+               .CreateScenarioRunAsync(scenarioName, additionalTags: [run.PromptVersion, 
+                        Dataset.DatasetVersion]);
 
             // Judges that need more than the question and answer (groundedness needs what the
             // agent retrieved) build their extra input from the run.
