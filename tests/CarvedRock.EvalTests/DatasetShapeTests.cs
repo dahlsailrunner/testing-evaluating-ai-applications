@@ -44,6 +44,11 @@ public class DatasetShapeTests
             if (c.Judges.Contains("groundedness") && !c.ToolsCalled.Contains("search_knowledge"))
                 problems.Add($"{c.Id}: 'groundedness' needs 'search_knowledge' in toolsCalled");
 
+            // Completeness is scored against the reference answer; an empty one would judge
+            // every answer as missing everything (or nothing).
+            if (c.Judges.Contains("completeness") && string.IsNullOrWhiteSpace(c.ReferenceAnswer))
+                problems.Add($"{c.Id}: 'completeness' needs a referenceAnswer");
+
             // "A case that can't fail is worthless": a wrong answer must trip something.
             var hasCheck = c.ExpectedFacts.Length > 0 || c.ForbiddenFacts.Length > 0
                            || c.ToolsCalled.Length > 0;

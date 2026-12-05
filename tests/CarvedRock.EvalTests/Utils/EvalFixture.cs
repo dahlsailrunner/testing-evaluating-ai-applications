@@ -144,9 +144,10 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
     // evaluator, the metric it produces, and the minimum score that counts as a pass.
     // Some evaluators need more than the question and the answer. "Context" builds that extra
-    // input from the agent's run; it is null for judges (like relevance) that don't need any.
+    // input from the case (e.g. its reference answer) and the agent's run (e.g. what it retrieved);
+    // it is null for judges (like relevance) that don't need any.
     public record Judge(IEvaluator Evaluator, string MetricName, double MinScore,
-                        Func<AgentRun, EvaluationContext>? Context = null);
+                        Func<EvalCase, AgentRun, EvaluationContext>? Context = null);
 
     public static readonly IReadOnlyDictionary<string, Judge> Judges =
         new Dictionary<string, Judge>
@@ -157,7 +158,13 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
             // that search_knowledge actually returned in this run.
             ["groundedness"] = new(new GroundednessEvaluator(), 
                                 GroundednessEvaluator.GroundednessMetricName, 4,
-                run => new GroundednessEvaluatorContext(RetrievedContext.Render(run))),
+                (_, run) => new GroundednessEvaluatorContext(RetrievedContext.Render(run))),
+
+            // Does the answer cover what a complete answer should say? Judged against the case's
+            // reference answer. Relevance asks "on topic?"; completeness asks "is anything missing?".
+            ["completeness"] = new(new CompletenessEvaluator(),
+                                CompletenessEvaluator.CompletenessMetricName, 4,
+                (c, _) => new CompletenessEvaluatorContext(c.ReferenceAnswer)),
         };
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
