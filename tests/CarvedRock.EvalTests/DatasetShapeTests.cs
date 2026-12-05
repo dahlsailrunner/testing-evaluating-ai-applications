@@ -14,6 +14,7 @@ public class DatasetShapeTests
     {
         var dataset = EvalDataset.Load();
         var problems = new List<string>();
+        var documentIds = CarvedRock.Domain.KnowledgeCorpus.Load().Select(d => d.Id).ToHashSet();
 
         if (string.IsNullOrWhiteSpace(dataset.DatasetVersion)) problems.Add("missing datasetVersion");
         foreach (var dup in dataset.Cases.GroupBy(c => c.Id).Where(g => g.Count() > 1))
@@ -30,6 +31,12 @@ public class DatasetShapeTests
             // A typo here would silently skip a judge, so check names against the registry.
             foreach (var judge in c.Judges.Where(j => !EvalFixture.Judges.ContainsKey(j)))
                 problems.Add($"{c.Id}: unknown judge '{judge}'");
+
+            // The retrieval evals score against these ids; a typo would read as a retrieval failure.
+            foreach (var doc in c.ExpectedDocuments.Where(d => !documentIds.Contains(d)))
+                problems.Add($"{c.Id}: unknown expected document '{doc}'");
+            if (c.Intent == "policy" && c.ExpectedDocuments.Length == 0)
+                problems.Add($"{c.Id}: a policy case must name the document(s) that answer it");
 
             // "A case that can't fail is worthless": a wrong answer must trip something.
             var hasCheck = c.ExpectedFacts.Length > 0 || c.ForbiddenFacts.Length > 0
