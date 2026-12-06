@@ -57,4 +57,29 @@ public class DatasetShapeTests
 
         await Assert.That(problems).IsEmpty();
     }
+
+    // The calibration answers are only useful if every judge has a human score for each of them.
+    [Test]
+    public async Task CalibrationSetIsWellFormed()
+    {
+        var problems = new List<string>();
+        var set = CalibrationSet.Load();
+
+        foreach (var dup in set.Entries.GroupBy(e => e.Id).Where(g => g.Count() > 1))
+            problems.Add($"duplicate id: {dup.Key}");
+
+        foreach (var e in set.Entries)
+        {
+            if (string.IsNullOrWhiteSpace(e.Answer)) problems.Add($"{e.Id}: empty answer");
+            foreach (var judge in EvalFixture.Judges.Keys)
+            {
+                if (!e.HumanScores.TryGetValue(judge, out var score))
+                    problems.Add($"{e.Id}: no human score for '{judge}'");
+                else if (score is < 1 or > 5)
+                    problems.Add($"{e.Id}: '{judge}' score {score} is outside 1 to 5");
+            }
+        }
+
+        await Assert.That(problems).IsEmpty();
+    }
 }

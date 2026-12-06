@@ -84,8 +84,9 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             // Judges that need more than the question and answer (groundedness needs what the
             // agent retrieved, completeness needs the reference answer) build their extra input
             // from the case and the run.
+            var input = new EvalFixture.JudgeInput(c.Input, run.Text, c.ReferenceAnswer, RetrievedContext.Render(run));
             var context = c.Judges
-                .Select(name => EvalFixture.Judges[name].Context?.Invoke(c, run))
+                .Select(name => EvalFixture.Judges[name].Context?.Invoke(input))
                 .OfType<EvaluationContext>()
                 .ToList();
 

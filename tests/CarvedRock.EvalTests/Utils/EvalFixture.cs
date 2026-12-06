@@ -144,10 +144,13 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
     // evaluator, the metric it produces, and the minimum score that counts as a pass.
     // Some evaluators need more than the question and the answer. "Context" builds that extra
-    // input from the case (e.g. its reference answer) and the agent's run (e.g. what it retrieved);
-    // it is null for judges (like relevance) that don't need any.
+    // input from a JudgeInput; it is null for judges (like relevance) that don't need any.
     public record Judge(IEvaluator Evaluator, string MetricName, double MinScore,
-                        Func<EvalCase, AgentRun, EvaluationContext>? Context = null);
+                        Func<JudgeInput, EvaluationContext>? Context = null);
+
+    // Everything any judge might need, as plain values. The dataset tests build one from a case and a
+    // live agent run; the calibration tests build one from a frozen entry. The judges don't care which.
+    public record JudgeInput(string Question, string Answer, string ReferenceAnswer, string RetrievedContext);
 
     public static readonly IReadOnlyDictionary<string, Judge> Judges =
         new Dictionary<string, Judge>
@@ -158,13 +161,13 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
             // that search_knowledge actually returned in this run.
             ["groundedness"] = new(new GroundednessEvaluator(), 
                                 GroundednessEvaluator.GroundednessMetricName, 4,
-                (_, run) => new GroundednessEvaluatorContext(RetrievedContext.Render(run))),
+                input => new GroundednessEvaluatorContext(input.RetrievedContext)),
 
             // Does the answer cover what a complete answer should say? Judged against the case's
             // reference answer. Relevance asks "on topic?"; completeness asks "is anything missing?".
             ["completeness"] = new(new CompletenessEvaluator(),
                                 CompletenessEvaluator.CompletenessMetricName, 4,
-                (c, _) => new CompletenessEvaluatorContext(c.ReferenceAnswer)),
+                input => new CompletenessEvaluatorContext(input.ReferenceAnswer)),
         };
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
@@ -173,6 +176,14 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // in the same execution in the report.
     private readonly ConcurrentDictionary<string, ReportingConfiguration> _configs = new();
     private ChatConfiguration _judgeChat = null!;
+    private string _openAiKey = null!;
+
+    public const string DefaultJudgeModel = "gpt-4o";
+
+    // The calibration tests score the same answers with different judge models, so the model is a
+    // parameter there. Everything else about the judge stays the same.
+    public ChatConfiguration JudgeChatFor(string model) =>
+        new(new OpenAIClient(_openAiKey).GetChatClient(model).AsIChatClient());
     private static string? _storagePath, _executionName;   // static: the session hook below needs them
 
     // Print and save the token totals once every test has finished.
@@ -207,9 +218,8 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
         // The judge is a different model from the one the agent uses, so it
         // isn't grading its own homework.
-        var judge = new OpenAIClient(key).GetChatClient("gpt-4o").AsIChatClient();
-
-        _judgeChat = new ChatConfiguration(judge);
+        _openAiKey = key;
+        _judgeChat = JudgeChatFor(DefaultJudgeModel);
         _storagePath = Path.GetFullPath("../../../../../EvalResults", AppContext.BaseDirectory);
         _executionName = $"{DateTime.Now:yyyyMMddTHHmmss}";
     }
