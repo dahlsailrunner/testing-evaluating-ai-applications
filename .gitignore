@@ -8,4 +8,5 @@ aspire-output/
 TestResults/
 coveragereport/
 EvalResults/
+CalibrationResults/
 tests/PerformanceTests/reports/

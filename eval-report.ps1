@@ -1,6 +1,7 @@
 param(
     [switch]$Run,   # run the eval tests first
-    [switch]$Show   # open the report when it's built
+    [switch]$Show,  # open the report when it's built
+    [string]$ResultsDir = "EvalResults"   # "CalibrationResults" for the judge calibration runs
 )
 
 # Builds a standalone HTML report from the evaluation results that tests/CarvedRock.EvalTests
@@ -9,8 +10,9 @@ param(
 #
 #   ./eval-report.ps1            build the report from the results already on disk
 #   ./eval-report.ps1 -Run -Show run the evals, build the report, open it
+#   ./eval-report.ps1 -ResultsDir CalibrationResults -Show   report on the judge calibration runs
 
-$resultsDir = Join-Path $PSScriptRoot "EvalResults"
+$resultsDir = Join-Path $PSScriptRoot $ResultsDir
 $report = Join-Path $resultsDir "report.html"
 
 if ($Run) {
@@ -28,7 +30,12 @@ if (-not (Test-Path $resultsDir)) {
 }
 
 dotnet tool restore | Out-Null
-dotnet aieval report --path $resultsDir --output $report
+# aieval logs one "Execution: ... Scenario: ... Iteration: ..." line per saved result (about a hundred
+# for a calibration run) and has no switch to turn that off, so filter those lines out.
+# The "Report: <path>" line and any warnings or errors still come through.
+dotnet aieval report --path $resultsDir --output $report 2>&1 |
+    ForEach-Object { "$_" } |
+    Where-Object { $_ -notmatch '^info: aieval\[0\] Execution: ' }
 
 # The report has no token totals, so print the latest run's usage (saved by the eval tests).
 $usageFile = Get-ChildItem (Join-Path $resultsDir "usage") -Filter *.json -ErrorAction SilentlyContinue |

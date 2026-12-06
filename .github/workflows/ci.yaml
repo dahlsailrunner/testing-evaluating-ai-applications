@@ -43,7 +43,7 @@ jobs:
             --no-build \
             --results-directory ./TestResults \
             -- \
-            --treenode-filter "/*/*/*/*[Category!=Evals]" \
+            --treenode-filter "/*/*/*/*[(Category!=Evals)&(Category!=Calibration)]" \
             --coverage \
             --coverage-output-format cobertura \
             --coverage-settings testconfig.json \

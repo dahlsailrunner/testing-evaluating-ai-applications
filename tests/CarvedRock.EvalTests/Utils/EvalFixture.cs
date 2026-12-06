@@ -178,12 +178,31 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     private ChatConfiguration _judgeChat = null!;
     private string _openAiKey = null!;
 
+    // gpt-4o on purpose, and not the newest model available. Microsoft's docs for the quality
+    // evaluators (Relevance, Groundedness, Completeness, Equivalence) say each prompt was tested
+    // against, and tuned for, GPT-4o, and name no other model. On our hand-scored answers
+    // (JudgeCalibrationTests) gpt-4o was the only judge model that stayed inside the agreement
+    // thresholds on all three judges; gpt-5-mini and gpt-6-luna drifted on relevance by marking
+    // down correct facts they could not verify, and gpt-5-mini sometimes returned no score. It
+    // is evidence from 8 answers and one rater, not proof. Re-run the calibration tests before
+    // changing this.
     public const string DefaultJudgeModel = "gpt-4o";
 
     // The calibration tests score the same answers with different judge models, so the model is a
     // parameter there. Everything else about the judge stays the same.
-    public ChatConfiguration JudgeChatFor(string model) =>
-        new(new OpenAIClient(_openAiKey).GetChatClient(model).AsIChatClient());
+    public ChatConfiguration JudgeChatFor(string model)
+    {
+        IChatClient client = new OpenAIClient(_openAiKey).GetChatClient(model).AsIChatClient();
+
+        // The built-in evaluators ask for temperature 0 on every call, to keep scores steady. The
+        // GPT-5 reasoning models reject that (HTTP 400: only the default temperature is supported), so
+        // for anything newer than the gpt-4 family drop the setting and take the model's own.
+        // Their scores are therefore less repeatable.
+        if (!model.StartsWith("gpt-4", StringComparison.OrdinalIgnoreCase))
+            client = client.AsBuilder().ConfigureOptions(o => o.Temperature = null).Build();
+
+        return new ChatConfiguration(client);
+    }
     private static string? _storagePath, _executionName;   // static: the session hook below needs them
 
     // Print and save the token totals once every test has finished.
@@ -207,6 +226,22 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                 executionName: _executionName!));
     }
 
+    // The judge calibration tests (JudgeCalibrationTests) save their evaluations too, so the AI
+    // evaluation report can show each judge's reasoning. They go to their own folder so they don't
+    // mix into the dataset results above. One configuration per judge and judge model, because a
+    // configuration fixes both.
+    private readonly ConcurrentDictionary<string, ReportingConfiguration> _calibrationConfigs = new();
+    private string _calibrationPath = null!;
+
+    public ReportingConfiguration CalibrationReportingFor(string judge, string model) =>
+        _calibrationConfigs.GetOrAdd($"{judge}|{model}", _ =>
+            DiskBasedReportingConfiguration.Create(
+                storageRootPath: _calibrationPath,
+                evaluators: [Judges[judge].Evaluator],
+                chatConfiguration: JudgeChatFor(model),
+                enableResponseCaching: false,
+                executionName: _executionName!));
+
     private void ConfigureReporting()
     {
         // https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries
@@ -221,6 +256,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         _openAiKey = key;
         _judgeChat = JudgeChatFor(DefaultJudgeModel);
         _storagePath = Path.GetFullPath("../../../../../EvalResults", AppContext.BaseDirectory);
+        _calibrationPath = Path.GetFullPath("../../../../../CalibrationResults", AppContext.BaseDirectory);
         _executionName = $"{DateTime.Now:yyyyMMddTHHmmss}";
     }
 }
