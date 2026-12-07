@@ -56,7 +56,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // ---- Acting as "alice" (non-admin) -------------------------------------------
     // Same demo IdP and client-credentials clients the 
     // AppTests use: m2m = alice, m2m.short = bob (admin).
-    private HttpClient _aliceApi = null!, _aliceAgent = null!, _adminApi = null!;
+    private HttpClient _aliceApi = null!, _aliceAgent = null!, _adminApi = null!, _adminAgent = null!;
 
     private static async Task<string> GetTokenAsync(string clientId)
     {
@@ -85,6 +85,20 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         _aliceApi ??= await BearerClientAsync("api", "m2m");
         _aliceAgent ??= await BearerClientAsync("agent", "m2m");
         _adminApi ??= await BearerClientAsync("api", "m2m.short");
+        _adminAgent ??= await BearerClientAsync("agent", "m2m.short");
+    }
+
+    // The describe feature is admin-only (the product forms are), so it is called as the admin client.
+    public async Task<DescribeResult> DescribeAsync(DescribeCase c)
+    {
+        await EnsureClientsAsync();
+        var response = await _adminAgent.PostAsJsonAsync("/agent/describe",
+            new { name = c.Name, category = c.Category, keyFeatures = c.KeyFeatures });
+        response.EnsureSuccessStatusCode();
+        var result = (await response.Content.ReadFromJsonAsync<DescribeResult>(
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))!;
+        UsageTracker.Add("agent", "describe", result.Usage?.InputTokens, result.Usage?.OutputTokens);
+        return result;
     }
 
     public async Task<AgentRun> RunAgentAsAliceAsync(string message)
@@ -225,6 +239,19 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                 enableResponseCaching: false,
                 executionName: _executionName!));
     }
+
+    // The describe feature is scored by two kinds of evaluator in one run: our own rules evaluator
+    // (code, deterministic) and the built-in groundedness judge (a model). A configuration takes any
+    // mix of IEvaluators, so both land in the same scenario result and the same report row.
+    private ReportingConfiguration? _describeConfig;
+
+    public ReportingConfiguration DescribeReporting() =>
+        _describeConfig ??= DiskBasedReportingConfiguration.Create(
+            storageRootPath: _storagePath!,
+            evaluators: [new DescribeRulesEvaluator(), Judges["groundedness"].Evaluator],
+            chatConfiguration: _judgeChat,
+            enableResponseCaching: false,
+            executionName: _executionName!);
 
     // The judge calibration tests (JudgeCalibrationTests) save their evaluations too, so the AI
     // evaluation report can show each judge's reasoning. They go to their own folder so they don't
