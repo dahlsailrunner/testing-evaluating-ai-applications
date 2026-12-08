@@ -67,6 +67,11 @@ public static class UsageTracker
     // One file per execution, in a folder beside results/ (the report ignores it).
     public static void Save(string storageRoot, string executionName)
     {
+        // A run that spent no agent or judge tokens (e.g. the calibration tests, which are not tracked)
+        // must not leave an empty file: eval-report.ps1 shows the newest one, which would hide the
+        // real eval run's usage.
+        if (Totals.IsEmpty) return;
+
         var dir = Path.Combine(storageRoot, "usage");
         Directory.CreateDirectory(dir);
         var rows = Totals.OrderBy(t => t.Key).Select(t =>

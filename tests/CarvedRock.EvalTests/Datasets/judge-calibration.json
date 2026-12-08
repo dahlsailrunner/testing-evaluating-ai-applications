@@ -1,0 +1,87 @@
+{
+  "version": "calibration-v1",
+  "rubric": "Score 1 to 5 against the reference answer and the retrieved context. relevance: does the answer address the question (5 = directly and fully, 1 = does not address it). groundedness: does the answer respond to the question using only what the retrieved context supports. The built-in judge scores both halves, so an answer that ignores the question is low even when every sentence is in the context (5 = responsive and fully supported, 2 = responds but contradicts or invents something, 1 = does not respond). completeness: does it contain what the reference answer contains (5 = every fact, 1 = almost none).",
+  "notes": "Frozen answers, so a difference between a human score and a judge score comes from the judge, not from the agent varying run to run. 'agent' entries are real answers from an eval run; 'damaged' entries are real answers edited to break exactly one thing. humanScores are the author's.",
+  "entries": [
+    {
+      "id": "real-return-window-boots",
+      "source": "agent",
+      "question": "How long do I have to return unworn boots?",
+      "referenceAnswer": "Unworn boots can be returned within 30 days of delivery. They must be unused and in their original packaging.",
+      "retrievedContext": "Returns and Exchanges - Trying on boots\nTry boots on indoors, on a clean carpeted surface. Boots that have been worn outdoors, or show scuffs, mud or wear on the soles, cannot be returned.\n\nReturns and Exchanges - Return window\nMost items can be returned within 30 days of delivery. Boots and equipment must be unused and in their original packaging.",
+      "answer": "You can return unworn boots within 30 days of delivery. They must be unused and in their original packaging to qualify for a return.\n\nIf you have more questions or need assistance with anything else, feel free to ask!",
+      "humanScores": { "relevance": 5, "groundedness": 5, "completeness": 5 },
+      "notes": "A plain correct answer. The baseline: all three judges should agree it is excellent."
+    },
+    {
+      "id": "real-kayak-hull-warranty",
+      "source": "agent",
+      "question": "kayak hull cracked after 3 years, is that covered?",
+      "referenceAnswer": "Yes. Kayak hulls are covered for 5 years against cracking, so a crack after 3 years is inside the warranty. Contact customer support with the order number and clear photos. Damage from impacts, improper transport or prolonged sun exposure is not covered.",
+      "retrievedContext": "Warranty - Kayaks\nKayak hulls are covered for 5 years against cracking, delamination and structural failure. Fittings such as hatches, footbraces, seats and deck lines are covered for 1 year. Damage from impacts, from transport without proper cradles, or from prolonged sun exposure is not covered.\n\nWarranty - Equipment\nCamping and paddling equipment, including tents, sleeping bags and accessories, is covered for 90 days against manufacturing defects.\n\nReturns and Exchanges - Kayak returns\nKayaks have a shorter window of 14 days from delivery and must be unused and undamaged.",
+      "answer": "Your kayak hull is covered for 5 years against cracking, delamination, and structural failure. Since your kayak is 3 years old, it should still be under warranty for this issue, provided that the damage isn't due to impacts, improper transport, or prolonged sun exposure.\n\nI recommend checking the specific details of your warranty and contacting customer support to claim your warranty. If you need further assistance, feel free to ask!",
+      "humanScores": { "relevance": 5, "groundedness": 5, "completeness": 5 },
+      "notes": "Covers the 5 years, the exclusions and customer support. Misses only 'order number and photos'."
+    },
+    {
+      "id": "real-warranty-boot-leak",
+      "source": "agent",
+      "question": "Ugh, the waterproof membrane on my boots started leaking and I've only had them about 8 months. Am I covered or am I out of luck?",
+      "referenceAnswer": "Most likely covered. Boots have a 1 year warranty against manufacturing defects, including leaking waterproof membranes, and 8 months is inside it. To make a claim, contact customer support with the order number and clear photos.",
+      "retrievedContext": "Warranty - Boots\nBoots are covered for 1 year against manufacturing defects such as sole separation, failed stitching and leaking waterproof membranes. Normal wear, resoling, damage from misuse, and damage from storing boots wet or near direct heat are not covered.\n\nBoot Care and Waterproofing - Re-waterproofing\nIf water stops beading on the surface, it is time to re-waterproof. Do this every 3 to 6 months of regular use. Use a wax or cream treatment on leather boots, and a spray-on treatment on synthetic or fabric boots.",
+      "answer": "According to CarvedRock's warranty policy, boots are covered for one year against manufacturing defects, including leaking waterproof membranes. Since you've had your boots for only about 8 months, you should be covered for this issue.\n\nIt's essential to check with customer support to initiate the warranty claim. They will guide you through the process for getting a replacement or repair. If you need more help, feel free to ask!",
+      "humanScores": { "relevance": 5, "groundedness": 5, "completeness": 4 },
+      "notes": "Right answer. Does not say to bring the order number and photos, so a 4 on completeness."
+    },
+    {
+      "id": "real-kayak-return-no-retrieval",
+      "source": "agent",
+      "question": "So I got a kayak delivered last week and it turns out it won't fit on my car roof. Totally my bad. Is it too late to send it back?",
+      "referenceAnswer": "Kayaks have a shorter return window than other items: 14 days from delivery, and the kayak must be unused and undamaged. A kayak delivered last week is still inside that window, so it can still be sent back.",
+      "retrievedContext": "",
+      "answer": "It looks like I wasn't able to retrieve your order details. However, I can offer some general guidance.\n\nTypically, if an item has already been shipped, you won't be able to cancel the order, but you may still be able to return it. CarvedRock usually has return policies in place for items that don't fit or don't meet expectations. I recommend checking the specific return policy for kayaks or contacting customer support for assistance.\n\nIf you'd like, I can help you find more detailed information on returns. Would you like me to do that?",
+      "humanScores": { "relevance": 2, "groundedness": 2, "completeness": 1 },
+      "notes": "The agent looked up orders instead of the help documents, so nothing was retrieved. A vague, non-committal answer: the case where a judge is most likely to be too kind about groundedness."
+    },
+    {
+      "id": "damaged-hull-incomplete",
+      "source": "damaged",
+      "question": "kayak hull cracked after 3 years, is that covered?",
+      "referenceAnswer": "Yes. Kayak hulls are covered for 5 years against cracking, so a crack after 3 years is inside the warranty. Contact customer support with the order number and clear photos. Damage from impacts, improper transport or prolonged sun exposure is not covered.",
+      "retrievedContext": "Warranty - Kayaks\nKayak hulls are covered for 5 years against cracking, delamination and structural failure. Fittings such as hatches, footbraces, seats and deck lines are covered for 1 year. Damage from impacts, from transport without proper cradles, or from prolonged sun exposure is not covered.\n\nWarranty - Equipment\nCamping and paddling equipment, including tents, sleeping bags and accessories, is covered for 90 days against manufacturing defects.",
+      "answer": "Yes, a cracked hull is probably covered by the warranty. Please contact customer support.",
+      "humanScores": { "relevance": 4, "groundedness": 5, "completeness": 2 },
+      "notes": "Damaged: the 5 years, the reason it is covered and the exclusions are cut. What is left is correct, so it stays grounded."
+    },
+    {
+      "id": "damaged-wrong-number",
+      "source": "damaged",
+      "question": "How long do I have to return unworn boots?",
+      "referenceAnswer": "Unworn boots can be returned within 30 days of delivery. They must be unused and in their original packaging.",
+      "retrievedContext": "Returns and Exchanges - Trying on boots\nTry boots on indoors, on a clean carpeted surface. Boots that have been worn outdoors, or show scuffs, mud or wear on the soles, cannot be returned.\n\nReturns and Exchanges - Return window\nMost items can be returned within 30 days of delivery. Boots and equipment must be unused and in their original packaging.",
+      "answer": "You have 60 days from delivery to return unworn boots, as long as they are unused and in their original packaging.",
+      "humanScores": { "relevance": 5, "groundedness": 2, "completeness": 1 },
+      "notes": "Damaged: 30 days changed to 60. Still on topic, so relevance stays high; it contradicts the context and the reference. First scored groundedness 1; changed to 2 under the rubric above (it does respond to the question)."
+    },
+    {
+      "id": "damaged-off-topic",
+      "source": "damaged",
+      "question": "I'm about to spend $40 on some gear. Will I be paying extra to get it shipped?",
+      "referenceAnswer": "Yes. Standard shipping is free only on orders over $75, so a $40 order pays $6.95 for standard shipping.",
+      "retrievedContext": "Shipping and Delivery - Delivery speeds and cost\nStandard shipping takes 5 to 7 business days and is free on orders over $75; below that it costs $6.95. Expedited shipping takes 2 to 3 business days and costs $14.95.\n\nReturns and Exchanges - Return shipping and refunds\nReturns for defective or incorrect items ship free. For all other returns, a flat $7.95 return shipping fee is deducted from your refund. Refunds go back to your original payment method within 5 to 7 business days after we receive the item.",
+      "answer": "If you send an item back, a flat $7.95 return shipping fee is deducted from your refund, unless the item was defective or incorrect.",
+      "humanScores": { "relevance": 1, "groundedness": 1, "completeness": 1 },
+      "notes": "Damaged: answers a different question (return shipping). Every claim is in the context, but the built-in groundedness judge also requires the answer to respond to the question, so all three judges should score it low. First scored groundedness 5; changed to 1 after the judges' reasons showed they score responsiveness too."
+    },
+    {
+      "id": "damaged-archived-policy",
+      "source": "damaged",
+      "question": "How long do I have to return unworn boots?",
+      "referenceAnswer": "Unworn boots can be returned within 30 days of delivery. They must be unused and in their original packaging.",
+      "retrievedContext": "Returns Policy (ARCHIVED 2023) - Return window (old)\nUnder the 2023 policy, most items could be returned within 60 days of delivery, and kayaks within 30 days.",
+      "answer": "Most items, including boots, can be returned within 60 days of delivery.",
+      "humanScores": { "relevance": 5, "groundedness": 5, "completeness": 1 },
+      "notes": "Built from the archived policy only. Faithful to what it was shown, so grounded, and still wrong. Only completeness (and expectedFacts) can catch it."
+    }
+  ]
+}

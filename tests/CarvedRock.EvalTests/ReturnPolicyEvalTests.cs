@@ -51,4 +51,5 @@ public record AgentRun(string Text, string PromptVersion,
                         List<AgentToolCall> ToolCalls,
                         AgentUsage? Usage = null, string? Model = null);
 public record AgentUsage(long? InputTokens, long? OutputTokens, long? TotalTokens);
-public record AgentToolCall(string Name);
+// Result is the tool's JSON output as the model saw it (for search_knowledge: the retrieved chunks).
+public record AgentToolCall(string Name, string? Result = null);

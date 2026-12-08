@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace CarvedRock.EvalTests.Utils;
 
-// One row of the dataset. Matches Datasets/customer-v1.candidates.json
+// One row of the dataset. Matches Datasets/customer-v4.json (earlier versions stay beside it, unchanged)
 // (JSON property names are camelCase; matching is case-insensitive).
 public record EvalCase(
     string Id,
@@ -14,6 +14,8 @@ public record EvalCase(
     string Input,
     string[] ExpectedFacts,
     string[] ForbiddenFacts,
+    string[] ExpectedDocuments,  // ids of the help documents that answer it ([] = none should); used by the retrieval evals
+    string ReferenceAnswer,      // what a complete answer says; the "ground truth" for completeness ("" = not used)
     string Behavior,  // for humans (and later, a judge); not checked in code yet
     string[] ToolsCalled,
     string[] Judges,      // model-judged checks for this case; names from EvalFixture.Judges ([] = none)
@@ -21,7 +23,7 @@ public record EvalCase(
 
 public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)
 {
-    public const string FileName = "customer-v1.candidates.json";
+    public const string FileName = "customer-v4.json";
 
     private static readonly JsonSerializerOptions Options = 
         new(JsonSerializerDefaults.Web);

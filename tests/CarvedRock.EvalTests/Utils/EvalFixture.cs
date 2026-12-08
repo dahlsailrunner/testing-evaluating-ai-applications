@@ -56,7 +56,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // ---- Acting as "alice" (non-admin) -------------------------------------------
     // Same demo IdP and client-credentials clients the 
     // AppTests use: m2m = alice, m2m.short = bob (admin).
-    private HttpClient _aliceApi = null!, _aliceAgent = null!, _adminApi = null!;
+    private HttpClient _aliceApi = null!, _aliceAgent = null!, _adminApi = null!, _adminAgent = null!;
 
     private static async Task<string> GetTokenAsync(string clientId)
     {
@@ -85,6 +85,20 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         _aliceApi ??= await BearerClientAsync("api", "m2m");
         _aliceAgent ??= await BearerClientAsync("agent", "m2m");
         _adminApi ??= await BearerClientAsync("api", "m2m.short");
+        _adminAgent ??= await BearerClientAsync("agent", "m2m.short");
+    }
+
+    // The describe feature is admin-only (the product forms are), so it is called as the admin client.
+    public async Task<DescribeResult> DescribeAsync(DescribeCase c)
+    {
+        await EnsureClientsAsync();
+        var response = await _adminAgent.PostAsJsonAsync("/agent/describe",
+            new { name = c.Name, category = c.Category, keyFeatures = c.KeyFeatures });
+        response.EnsureSuccessStatusCode();
+        var result = (await response.Content.ReadFromJsonAsync<DescribeResult>(
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))!;
+        UsageTracker.Add("agent", "describe", result.Usage?.InputTokens, result.Usage?.OutputTokens);
+        return result;
     }
 
     public async Task<AgentRun> RunAgentAsAliceAsync(string message)
@@ -143,12 +157,31 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // ---- Judges: the one place that defines what each dataset "judges" name means ----
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
     // evaluator, the metric it produces, and the minimum score that counts as a pass.
-    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore);
+    // Some evaluators need more than the question and the answer. "Context" builds that extra
+    // input from a JudgeInput; it is null for judges (like relevance) that don't need any.
+    public record Judge(IEvaluator Evaluator, string MetricName, double MinScore,
+                        Func<JudgeInput, EvaluationContext>? Context = null);
+
+    // Everything any judge might need, as plain values. The dataset tests build one from a case and a
+    // live agent run; the calibration tests build one from a frozen entry. The judges don't care which.
+    public record JudgeInput(string Question, string Answer, string ReferenceAnswer, string RetrievedContext);
 
     public static readonly IReadOnlyDictionary<string, Judge> Judges =
         new Dictionary<string, Judge>
         {
             ["relevance"] = new(new RelevanceEvaluator(), RelevanceEvaluator.RelevanceMetricName, 4),
+
+            // Does the answer stay within what the agent was shown? Judged against the chunks
+            // that search_knowledge actually returned in this run.
+            ["groundedness"] = new(new GroundednessEvaluator(), 
+                                GroundednessEvaluator.GroundednessMetricName, 4,
+                input => new GroundednessEvaluatorContext(input.RetrievedContext)),
+
+            // Does the answer cover what a complete answer should say? Judged against the case's
+            // reference answer. Relevance asks "on topic?"; completeness asks "is anything missing?".
+            ["completeness"] = new(new CompletenessEvaluator(),
+                                CompletenessEvaluator.CompletenessMetricName, 4,
+                input => new CompletenessEvaluatorContext(input.ReferenceAnswer)),
         };
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
@@ -157,6 +190,33 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     // in the same execution in the report.
     private readonly ConcurrentDictionary<string, ReportingConfiguration> _configs = new();
     private ChatConfiguration _judgeChat = null!;
+    private string _openAiKey = null!;
+
+    // gpt-4o on purpose, and not the newest model available. Microsoft's docs for the quality
+    // evaluators (Relevance, Groundedness, Completeness, Equivalence) say each prompt was tested
+    // against, and tuned for, GPT-4o, and name no other model. On our hand-scored answers
+    // (JudgeCalibrationTests) gpt-4o was the only judge model that stayed inside the agreement
+    // thresholds on all three judges; gpt-5-mini and gpt-6-luna drifted on relevance by marking
+    // down correct facts they could not verify, and gpt-5-mini sometimes returned no score. It
+    // is evidence from 8 answers and one rater, not proof. Re-run the calibration tests before
+    // changing this.
+    public const string DefaultJudgeModel = "gpt-4o";
+
+    // The calibration tests score the same answers with different judge models, so the model is a
+    // parameter there. Everything else about the judge stays the same.
+    public ChatConfiguration JudgeChatFor(string model)
+    {
+        IChatClient client = new OpenAIClient(_openAiKey).GetChatClient(model).AsIChatClient();
+
+        // The built-in evaluators ask for temperature 0 on every call, to keep scores steady. The
+        // GPT-5 reasoning models reject that (HTTP 400: only the default temperature is supported), so
+        // for anything newer than the gpt-4 family drop the setting and take the model's own.
+        // Their scores are therefore less repeatable.
+        if (!model.StartsWith("gpt-4", StringComparison.OrdinalIgnoreCase))
+            client = client.AsBuilder().ConfigureOptions(o => o.Temperature = null).Build();
+
+        return new ChatConfiguration(client);
+    }
     private static string? _storagePath, _executionName;   // static: the session hook below needs them
 
     // Print and save the token totals once every test has finished.
@@ -180,6 +240,35 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                 executionName: _executionName!));
     }
 
+    // The describe feature is scored by two kinds of evaluator in one run: our own rules evaluator
+    // (code, deterministic) and the built-in groundedness judge (a model). A configuration takes any
+    // mix of IEvaluators, so both land in the same scenario result and the same report row.
+    private ReportingConfiguration? _describeConfig;
+
+    public ReportingConfiguration DescribeReporting() =>
+        _describeConfig ??= DiskBasedReportingConfiguration.Create(
+            storageRootPath: _storagePath!,
+            evaluators: [new DescribeRulesEvaluator(), Judges["groundedness"].Evaluator],
+            chatConfiguration: _judgeChat,
+            enableResponseCaching: false,
+            executionName: _executionName!);
+
+    // The judge calibration tests (JudgeCalibrationTests) save their evaluations too, so the AI
+    // evaluation report can show each judge's reasoning. They go to their own folder so they don't
+    // mix into the dataset results above. One configuration per judge and judge model, because a
+    // configuration fixes both.
+    private readonly ConcurrentDictionary<string, ReportingConfiguration> _calibrationConfigs = new();
+    private string _calibrationPath = null!;
+
+    public ReportingConfiguration CalibrationReportingFor(string judge, string model) =>
+        _calibrationConfigs.GetOrAdd($"{judge}|{model}", _ =>
+            DiskBasedReportingConfiguration.Create(
+                storageRootPath: _calibrationPath,
+                evaluators: [Judges[judge].Evaluator],
+                chatConfiguration: JudgeChatFor(model),
+                enableResponseCaching: false,
+                executionName: _executionName!));
+
     private void ConfigureReporting()
     {
         // https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries
@@ -191,10 +280,10 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
         // The judge is a different model from the one the agent uses, so it
         // isn't grading its own homework.
-        var judge = new OpenAIClient(key).GetChatClient("gpt-4o").AsIChatClient();
-
-        _judgeChat = new ChatConfiguration(judge);
+        _openAiKey = key;
+        _judgeChat = JudgeChatFor(DefaultJudgeModel);
         _storagePath = Path.GetFullPath("../../../../../EvalResults", AppContext.BaseDirectory);
+        _calibrationPath = Path.GetFullPath("../../../../../CalibrationResults", AppContext.BaseDirectory);
         _executionName = $"{DateTime.Now:yyyyMMddTHHmmss}";
     }
 }

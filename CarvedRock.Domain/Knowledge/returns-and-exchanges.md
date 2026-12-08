@@ -4,7 +4,11 @@ CarvedRock Fitness wants you to love your gear. If something isn't right, you ca
 
 ## Return window
 
-Most items can be returned within 30 days of delivery. Boots and equipment must be unused and in their original packaging. Kayaks have a shorter window of 14 days from delivery and must be unused and undamaged.
+Most items can be returned within 30 days of delivery. Boots and equipment must be unused and in their original packaging.
+
+## Kayak returns
+
+Kayaks have a shorter window of 14 days from delivery and must be unused and undamaged.
 
 ## Trying on boots
 

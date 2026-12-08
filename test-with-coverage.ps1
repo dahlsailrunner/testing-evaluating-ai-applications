@@ -15,10 +15,16 @@ $env:TUNIT_AGGREGATE_DIR = $aggregateDir
 # The eval tests are slow, cost money (LLM judge calls) and aren't deterministic, so a normal run leaves
 # them out. They're tagged [Category("Evals")]; this filter excludes that tag from every project
 # (dotnet test --project can't take several projects, so a filter is how a single command skips one).
-$filter = @()
+#
+# The judge calibration tests ([Category("Calibration")], also tagged Evals) are never run from here, with
+# or without -IncludeEvals: they have their own script, ./judge-calibration.ps1. They are excluded by their
+# own tag, not only through "Evals", so that tag can change without the calibration tests sneaking in.
+$excluded = @("Calibration")
 if (-not $IncludeEvals) {
-    $filter = @("--treenode-filter", "/*/*/*/*[Category!=Evals]")
+    $excluded += "Evals"
 }
+$conditions = ($excluded | ForEach-Object { "(Category!=$_)" }) -join "&"
+$filter = @("--treenode-filter", "/*/*/*/*[$conditions]")
 
 dotnet test @filter --coverage --coverage-output-format cobertura --coverage-settings testconfig.json
 

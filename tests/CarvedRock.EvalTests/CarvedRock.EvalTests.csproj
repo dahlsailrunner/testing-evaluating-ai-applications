@@ -19,6 +19,8 @@
   <ItemGroup>
     <!-- The test talks to the running agent over HTTP by resource name; the AppHost is all it needs. -->
     <ProjectReference Include="..\..\CarvedRock.AppHost\CarvedRock.AppHost.csproj" />
+    <!-- DatasetShapeTests checks the dataset's document ids against the real corpus. -->
+    <ProjectReference Include="..\..\CarvedRock.Domain\CarvedRock.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
