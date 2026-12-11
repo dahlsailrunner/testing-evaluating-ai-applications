@@ -13,12 +13,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.OpenAI" Version="17.0.0-preview.1.26567.5" />
-    <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.28.0" />
+    <PackageReference Include="Aspire.OpenAI" Version="17.0.1-preview.1.26602.2" />
+    <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.29.0" />
     <!-- <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.5.1" /> -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
-    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
-    <PackageReference Include="Scalar.AspNetCore" Version="2.21.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.5.0" />
   </ItemGroup>  
 
 </Project>
