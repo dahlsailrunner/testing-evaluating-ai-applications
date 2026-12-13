@@ -142,7 +142,7 @@ the MCP server** (see below) -- it uses the `agent` API. It can:
   (for example the 150 character limit) and comes back exactly as the model wrote it, with
   `isValid` and any `violations` - it is never trimmed or fixed up. The response also has
   token usage and elapsed time. There is no UI for it; use the Scalar page or an HTTP client.
-* The system prompts are versioned (`customer-3`, `admin-2`, `describe-1`) so results can be
+* The system prompts are versioned (`customer-4`, `admin-2`, `describe-1`) so results can be
   tied to the exact prompt that produced them
 
 ### MCP

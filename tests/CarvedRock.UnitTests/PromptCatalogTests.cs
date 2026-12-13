@@ -10,7 +10,6 @@ public class PromptCatalogTests
         var prompt = PromptCatalog.GetCustomerPrompt();
 
         await Assert.That(prompt.Id).IsEqualTo(PromptCatalog.LatestCustomer);
-        await Assert.That(prompt.Text).IsEqualTo(AgentPrompts.Customer);
     }
 
     [Test]

@@ -14,11 +14,17 @@ public record PromptVersion(string Id, string Text);
 /// traces) meaningful. </summary>
 public static class PromptCatalog
 {    
-    public const string LatestCustomer = "customer-3";
+    public const string LatestCustomer = "customer-4";
 
     private static readonly Dictionary<string, PromptVersion> CustomerVersions = new()
     {
         ["customer-3"] = new("customer-3", AgentPrompts.Customer),
+
+        // customer-3 plus a "choosing between the help documents and the product and order tools" block.
+        // Added for the tool-call evals: customer-3 often answered a return question from the user's
+        // orders without searching the help documents, and a catalogue question from the help
+        // documents without looking at the products.
+        ["customer-4"] = new("customer-4", AgentPrompts.Customer + "\n" + AgentPrompts.CustomerToolChoice),
 
         // Deliberately BAD, for the evaluation demos: it still searches 
         // the knowledge base, then refuses to answer the question. The 

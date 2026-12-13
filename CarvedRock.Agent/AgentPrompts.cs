@@ -8,7 +8,8 @@ namespace CarvedRock.Agent;
 /// can always be tied back to the exact prompt that produced it. Bump the version
 /// whenever the prompt text changes, so baselines keyed on it stay meaningful.
 /// The customer prompt's versions live in <see cref="PromptCatalog"/>; <see cref="Customer"/> below is
-/// the text of its first entry (customer-3). The admin and describe prompts are versioned here.
+/// the text of customer-3, and <see cref="CustomerToolChoice"/> is what customer-4 adds on top of it.
+/// The admin and describe prompts are versioned here.
 /// </summary>
 public static class AgentPrompts
 {
@@ -100,5 +101,23 @@ public static class AgentPrompts
           contacting customer support. Never stretch a loosely related result into an answer.
         - If search_knowledge says it is unavailable, tell the user and suggest contacting customer support.
         If you can't help with a request, please say so politely.
+        """;
+
+  // What customer-4 appends to customer-3. It is a separate block, not an edit of Customer, so the
+  // difference between the two versions is exactly this text. It deliberately names no product or
+  // question from the eval dataset: a rule that names the failing examples would pass them and prove
+  // nothing about the next question.
+  public const string CustomerToolChoice =
+      """
+        Choosing between the help documents and the product and order tools:
+        - If the user asks what CarvedRock sells, stocks or charges, or which product fits a need (a
+          rating, size, price or feature), call get_products and answer from the catalogue. This applies
+          even when the topic also appears in the list of help-document topics above: the help documents
+          explain how to choose or care for gear, they never say what is in the catalogue. You may also
+          call search_knowledge to explain a rating or a term, but never instead of looking at the products.
+        - If the user asks whether something can be returned, exchanged, cancelled or changed, or what a
+          policy allows, always call search_knowledge, even when the user mentions an order and you also
+          look it up. An order shows what happened; only the help documents say what the policy allows.
+          Never answer a policy question from the order alone or from general knowledge.
         """;
 }
