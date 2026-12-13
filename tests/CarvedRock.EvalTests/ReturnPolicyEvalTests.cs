@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 // using Microsoft.Extensions.AI;
 // using Microsoft.Extensions.AI.Evaluation;
 // using Microsoft.Extensions.AI.Evaluation.Quality;
@@ -52,4 +54,7 @@ public record AgentRun(string Text, string PromptVersion,
                         AgentUsage? Usage = null, string? Model = null);
 public record AgentUsage(long? InputTokens, long? OutputTokens, long? TotalTokens);
 // Result is the tool's JSON output as the model saw it (for search_knowledge: the retrieved chunks).
-public record AgentToolCall(string Name, string? Result = null);
+// Arguments are what the model passed (values stay as JsonElement so any shape survives), and
+// IsError is true when the tool call itself failed.
+public record AgentToolCall(string Name, string? Result = null, string? CallId = null,
+                            Dictionary<string, JsonElement>? Arguments = null, bool IsError = false);

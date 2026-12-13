@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Aspire.Hosting.Testing;
 using Duende.IdentityModel.Client;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.AI.Evaluation.Reporting;
 using Microsoft.Extensions.AI.Evaluation.Reporting.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
 using OpenAI;
 using Projects;
 using TUnit.Aspire;
@@ -31,6 +33,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
         ConfigureReporting();
         await EnsureClientsAsync();   // tokens once, up front (tests run in parallel)
+        _toolDefinitions = await LoadToolDefinitionsAsync();
     }
 
     // Aspire reports the API healthy as soon as Kestrel is up, but the help
@@ -154,6 +157,28 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     private record ApiOrderSummary(int Id, string Status);
     private record ApiProduct(int Id, string Name);
 
+    // ---- Tool definitions, for the tool-call evaluator ----------------------------
+    // The evaluator judges a call against what the tool says it does, so it needs the same tool
+    // list the agent was given. Ask the MCP server once, as the customer (alice), so the list matches
+    // what her agent runs see: the admin-only tools are not in it.
+    private IReadOnlyList<AITool> _toolDefinitions = [];
+    public IReadOnlyList<AITool> ToolDefinitions => _toolDefinitions;
+
+    private async Task<IReadOnlyList<AITool>> LoadToolDefinitionsAsync()
+    {
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = App.GetEndpoint("mcp", "https"),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string>
+            {
+                ["Authorization"] = $"Bearer {await GetTokenAsync("m2m")}"
+            }
+        });
+        await using var mcp = await McpClient.CreateAsync(transport);
+        return [.. await mcp.ListToolsAsync()];
+    }
+
     // ---- Judges: the one place that defines what each dataset "judges" name means ----
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
     // evaluator, the metric it produces, and the minimum score that counts as a pass.
@@ -183,6 +208,16 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                                 CompletenessEvaluator.CompletenessMetricName, 4,
                 input => new CompletenessEvaluatorContext(input.ReferenceAnswer)),
         };
+
+    // The tool-call evaluator is NOT in the Judges registry above, on purpose. Every entry there judges
+    // the answer text and has a hand-scored calibration set; this one judges the run's tool calls and
+    // needs the tool definitions plus the calls themselves. A case opts in by listing this name in its
+    // "judges", and the dataset test takes care of the rest.
+    public const string ToolCallAccuracyJudge = "toolCallAccuracy";
+    private static readonly IEvaluator ToolCallEvaluator = new ToolCallAccuracyEvaluator();
+
+    private static IEvaluator EvaluatorFor(string judge) =>
+        judge == ToolCallAccuracyJudge ? ToolCallEvaluator : Judges[judge].Evaluator;
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
     // that wants a different set of judges needs a different configuration. Everything
@@ -234,7 +269,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         return _configs.GetOrAdd(string.Join('+', names), _ =>
             DiskBasedReportingConfiguration.Create(
                 storageRootPath: _storagePath!,
-                evaluators: names.Select(n => Judges[n].Evaluator),
+                evaluators: names.Select(EvaluatorFor),
                 chatConfiguration: _judgeChat,
                 enableResponseCaching: false,
                 executionName: _executionName!));

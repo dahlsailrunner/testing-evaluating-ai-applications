@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
+using Microsoft.Extensions.AI.Evaluation.Quality;
 
 namespace CarvedRock.EvalTests;
 
@@ -58,9 +59,10 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
         var failures = new List<string>();
 
         // 1. Deterministic: tools, required facts, forbidden facts.
-        var called = run.ToolCalls.Select(t => t.Name).ToList();
-        foreach (var tool in c.ToolsCalled.Where(t => !called.Contains(t)))
-            failures.Add($"expected tool not called: {tool} (called: {string.Join(", ", called)})");
+        // Tools are scored against the case: expected calls (with loose argument hints) must
+        // happen, forbidden calls must not, anything else is allowed and only reported.
+        var toolScore = ToolCallScoring.Score(run.ToolCalls, c.ExpectedToolCalls, c.ForbiddenTools);
+        failures.AddRange(toolScore.Failures);
 
         foreach (var fact in c.ExpectedFacts.Where(f => !Contains(run.Text, f)))
             failures.Add($"missing expected fact: '{fact}'");
@@ -84,20 +86,31 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             // Judges that need more than the question and answer (groundedness needs what the
             // agent retrieved, completeness needs the reference answer) build their extra input
             // from the case and the run.
+            var answerJudges = c.Judges.Where(j => j != EvalFixture.ToolCallAccuracyJudge).ToList();
             var input = new EvalFixture.JudgeInput(c.Input, run.Text, c.ReferenceAnswer, 
                                     RetrievedContext.Render(run));
-            var context = c.Judges
+            var context = answerJudges
                 .Select(name => EvalFixture.Judges[name].Context?.Invoke(input))
                 .OfType<EvaluationContext>()
                 .ToList();
 
+            // The tool-call evaluator reads the calls from the response, and judges them against the
+            // tool definitions. The other judges only read the answer text, so they are unaffected.
+            var wantsToolJudge = c.Judges.Contains(EvalFixture.ToolCallAccuracyJudge);
+            if (wantsToolJudge)
+                context.Add(new ToolCallAccuracyEvaluatorContext(fixture.ToolDefinitions));
+
+            var response = wantsToolJudge
+                ? AgentRunMessages.ToChatResponse(run)
+                : new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text));
+
             var result = await scenario.EvaluateAsync(
                 [new ChatMessage(ChatRole.User, c.Input)],
-                new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text)),
+                response,
                 additionalContext: context);
             UsageTracker.AddJudge(result);
 
-            foreach (var name in c.Judges)
+            foreach (var name in answerJudges)
             {
                 var judge = EvalFixture.Judges[name];
                 var metric = result.Get<NumericMetric>(judge.MetricName);
@@ -106,13 +119,28 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                 else if (score < judge.MinScore)
                     failures.Add($"{name} {score} < {judge.MinScore}: {metric.Reason}");
             }
+
+            if (wantsToolJudge)
+                failures.AddRange(ToolCallJudgeFailures(result));
         }
 
         // One assertion at the end so a failure lists every problem, 
         // plus the answer itself.
         await Assert.That(failures)
             .IsEmpty()
-            .Because($"Answer was: {run.Text}");
+            .Because($"Tools called: {ToolCallScoring.Describe(run.ToolCalls)}. " +
+                     $"Answer was: {run.Text}");
+    }
+
+    // The evaluator's verdict, read without assuming its metric type: it sets an interpretation
+    // (Failed) when it has a view, and no score at all means the judge itself failed.
+    private static IEnumerable<string> ToolCallJudgeFailures(EvaluationResult result)
+    {
+        var metric = result.Metrics[ToolCallAccuracyEvaluator.ToolCallAccuracyMetricName];
+        if (metric is NumericMetric { Value: null } or BooleanMetric { Value: null })
+            yield return $"judge 'toolCallAccuracy' returned no score: {metric.Reason}";
+        else if (metric.Interpretation?.Failed == true)
+            yield return $"toolCallAccuracy judged the tool calls as failing: {metric.Reason}";
     }
 
     private static bool Contains(string text, string fact) =>
