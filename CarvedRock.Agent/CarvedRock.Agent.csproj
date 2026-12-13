@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Pin transitive dep (via Microsoft.IdentityModel.Tokens) to patched version: GHSA-jhxf-6qff-p2jg. Remove once upstream moves past it. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CarvedRock.Core\CarvedRock.Core.csproj" />
     <ProjectReference Include="..\CarvedRock.ServiceDefaults\CarvedRock.ServiceDefaults.csproj" />
   </ItemGroup>
