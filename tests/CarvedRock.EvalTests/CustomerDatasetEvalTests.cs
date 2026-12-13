@@ -120,8 +120,11 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                     failures.Add($"{name} {score} < {judge.MinScore}: {metric.Reason}");
             }
 
+            // Advisory: printed with the test output, never added to "failures" (see below).
             if (wantsToolJudge)
-                failures.AddRange(ToolCallJudgeFailures(result));
+                foreach (var warning in ToolCallJudgeWarnings(result))
+                    TestContext.Current!.OutputWriter.WriteLine(
+                        $"WARNING (advisory, does not fail the case): {warning}");
         }
 
         // One assertion at the end so a failure lists every problem, 
@@ -132,9 +135,15 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                      $"Answer was: {run.Text}");
     }
 
-    // The evaluator's verdict, read without assuming its metric type: it sets an interpretation
-    // (Failed) when it has a view, and no score at all means the judge itself failed.
-    private static IEnumerable<string> ToolCallJudgeFailures(EvaluationResult result)
+    // The tool-call evaluator is advisory on purpose. The deterministic scorer above is the gate: it
+    // knows our rules (which tool a question needs). This judge only sees the call and the tool
+    // definitions, and on this dataset it has rated a wrong call "Exceptional" (a kayak return answered
+    // from get_my_orders alone) and a right one "unacceptable" (get_products, which has no arguments to
+    // echo the question). Read its warnings and its reasoning in the report; do not gate on them.
+    //
+    // Read without assuming its metric type: it sets an interpretation (Failed) when it has a view,
+    // and no score at all means the judge itself failed.
+    private static IEnumerable<string> ToolCallJudgeWarnings(EvaluationResult result)
     {
         var metric = result.Metrics[ToolCallAccuracyEvaluator.ToolCallAccuracyMetricName];
         if (metric is NumericMetric { Value: null } or BooleanMetric { Value: null })

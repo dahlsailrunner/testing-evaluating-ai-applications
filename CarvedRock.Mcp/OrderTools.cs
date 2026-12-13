@@ -16,7 +16,9 @@ public class OrderTools(IHttpClientFactory httpClientFactory)
 
     [McpServerTool(Name = "get_my_orders")]
     [Description("Get the signed-in user's orders, newest first. Each order has an id, date, status " +
-                 "(Placed, Shipped or Cancelled), total and its line items.")]
+                 "(Placed, Shipped or Cancelled), total and its line items. It shows what the user has " +
+                 "ordered; it does not say what the store's policies allow (returns, exchanges, " +
+                 "cancellations): use search_knowledge for that.")]
     public async Task<List<OrderSummary>> GetMyOrdersAsync(CancellationToken cancellationToken = default)
     {
         var client = httpClientFactory.CreateClient("CarvedRockApi");

@@ -8,7 +8,12 @@ namespace CarvedRock.Mcp;
 [McpServerToolType]
 public class CarvedRockTools(IHttpClientFactory httpClientFactory)
 {
-    [McpServerTool(Name = "get_products"), Description("Get a list of all available products.")]
+    [McpServerTool(Name = "get_products")]
+    [Description("Get the CarvedRock product catalogue: every product we sell, with its id, name, category, " +
+                 "price and description (descriptions often include specifications such as ratings, size " +
+                 "or capacity). Use it for any question about what CarvedRock sells, what it costs, or which " +
+                 "product fits a need, and to find a product's id before adding it to the cart. It does not " +
+                 "explain policies or how to choose gear: use search_knowledge for that.")]
     public async Task<List<ProductModel>> GetAllProductsAsync(
         CancellationToken cancellationToken = default)
     {
