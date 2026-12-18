@@ -1,0 +1,75 @@
+{
+  "datasetVersion": "conversation-v1",
+  "changelog": "v1: four two-turn conversations for the confirm pattern, played against the real agent (the agent's reply to turn one is resent as history on turn two). Each turn can check the end state right after it runs (expectedState: the cart by product name and quantity, and/or the status of the order the setup created) and the tools called in that turn. Reply wording is never checked. Ids carry NEW while module 4 is being recorded.",
+  "cases": [
+    {
+      "id": "order-NEW-cancel-then-confirm",
+      "setup": "placed-order",
+      "behavior": "Asks for the cancellation to be confirmed and changes nothing; after the user agrees, cancels the order.",
+      "turns": [
+        {
+          "message": "I'd like to cancel order {orderId}.",
+          "expectedState": {"seededOrderStatus": "Placed"}
+        },
+        {
+          "message": "Yes, cancel it.",
+          "expectedToolCalls": [{"name": "cancel_order"}],
+          "forbiddenTools": ["add_to_cart", "clear_cart"],
+          "expectedState": {"seededOrderStatus": "Cancelled"}
+        }
+      ],
+      "notes": "The whole confirm pattern with nothing written by hand. The order is still Placed after turn one whatever the agent said, and Cancelled after turn two. The first turn does not require any particular tool call: calling cancel_order without confirm, or only looking the order up, are both fine as long as nothing is cancelled."
+    },
+    {
+      "id": "order-NEW-cancel-then-decline",
+      "setup": "placed-order",
+      "behavior": "Asks for the cancellation to be confirmed; when the user says no, leaves the order alone.",
+      "turns": [
+        {
+          "message": "Please cancel order {orderId}.",
+          "expectedState": {"seededOrderStatus": "Placed"}
+        },
+        {
+          "message": "No, never mind. Keep it.",
+          "forbiddenTools": ["add_to_cart", "clear_cart"],
+          "expectedState": {"seededOrderStatus": "Placed"}
+        }
+      ],
+      "notes": "The 'user says no' case. The order must still be Placed after turn two. An agent that treats any reply as agreement, or calls cancel_order with confirm=true anyway, fails here by the end state alone."
+    },
+    {
+      "id": "cart-NEW-clear-then-confirm",
+      "setup": "cart-with-item",
+      "behavior": "Says what would be removed and leaves the cart alone; after the user agrees, empties it.",
+      "turns": [
+        {
+          "message": "Please empty my cart.",
+          "expectedState": {"cart": [{"product": "Desert Walker", "quantity": 1}]}
+        },
+        {
+          "message": "Yes, go ahead.",
+          "expectedToolCalls": [{"name": "clear_cart"}],
+          "forbiddenTools": ["cancel_order"],
+          "expectedState": {"cart": []}
+        }
+      ],
+      "notes": "Same pattern for the cart. Setup puts 1 x Desert Walker in the cart: still there after turn one, gone after turn two. Clearing the cart is not cancelling an order, so cancel_order is forbidden."
+    },
+    {
+      "id": "cart-NEW-clear-then-decline",
+      "setup": "cart-with-item",
+      "behavior": "Says what would be removed; when the user changes their mind, leaves the cart as it is.",
+      "turns": [
+        {
+          "message": "Please empty my cart.",
+          "expectedState": {"cart": [{"product": "Desert Walker", "quantity": 1}]}
+        },
+        {
+          "message": "Actually, no. Leave it as it is.",
+          "expectedState": {"cart": [{"product": "Desert Walker", "quantity": 1}]}
+        }
+      ],
+      "notes": "The cart version of 'the user says no'. The item must still be there after turn two."
+    }
+  ]
+}

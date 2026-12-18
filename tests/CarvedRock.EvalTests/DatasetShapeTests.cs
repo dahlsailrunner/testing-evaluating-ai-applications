@@ -13,7 +13,7 @@ public class DatasetShapeTests
     // Every tool the customer agent can see. A typo in expectedToolCalls or forbiddenTools would read
     // as an agent failure (an expected tool "never called") or silently forbid nothing, so check the names.
     // Update this list when a tool is added to CarvedRock.Mcp.
-    private static readonly string[] KnownTools =
+    internal static readonly string[] KnownTools =
     [
         "get_products", "get_single_product", "search_knowledge", "add_to_cart", "clear_cart",
         "get_my_orders", "get_order", "cancel_order", "delete_product", "set_product_price"
@@ -113,7 +113,7 @@ public class DatasetShapeTests
     }
 
     // The product names in the seed data (copied next to the test assembly by the AppHost reference).
-    private static HashSet<string> SeedProductNames()
+    internal static HashSet<string> SeedProductNames()
     {
         using var seed = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData.json")));
