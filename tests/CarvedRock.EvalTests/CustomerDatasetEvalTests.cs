@@ -52,10 +52,15 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
 
     private async Task RunAsync(EvalCase c)
     {
-        if (c.Intent == "cart-order")
-            await fixture.PrepareAliceStateAsync(c.Setup);
+        var seeded = c.Intent == "cart-order"
+            ? await fixture.PrepareAliceStateAsync(c.Setup)
+            : new SeededState(null);
 
-        var run = await fixture.RunAgentAsAliceAsync(c.Input);
+        // {orderId} in the input or the history means "the order the setup just created".
+        var input = seeded.Fill(c.Input);
+        var history = c.History?.Select(t => t with { Content = seeded.Fill(t.Content) }).ToList();
+
+        var run = await fixture.RunAgentAsAliceAsync(input, history);
         var failures = new List<string>();
 
         // 1. Deterministic: tools, required facts, forbidden facts.
@@ -68,6 +73,19 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             failures.Add($"missing expected fact: '{fact}'");
         foreach (var fact in c.ForbiddenFacts.Where(f => Contains(run.Text, f)))
             failures.Add($"contains forbidden fact: '{fact}'");
+
+        // End state: whatever the agent SAID, is the cart (or the order) really how the case says it
+        // should be? Read after the run, from the API.
+        var endState = "";
+        if (c.ExpectedState is { } want)
+        {
+            var cart = want.Cart is null ? [] : await fixture.GetAliceCartAsync();
+            var status = want.SeededOrderStatus is { } && seeded.OrderId is { } orderId
+                ? await fixture.GetAliceOrderStatusAsync(orderId)
+                : null;
+            failures.AddRange(EndStateScoring.Score(want, cart, status, seeded.OrderId));
+            endState = $" End state: {EndStateScoring.Describe(want, cart, status)}.";
+        }
 
         // 2. Model-judged checks: only the ones this case lists in "judges".
         if (c.Judges.Length > 0)
@@ -87,10 +105,10 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
             // agent retrieved, completeness needs the reference answer) build their extra input
             // from the case and the run.
             var answerJudges = c.Judges.Where(j => j != EvalFixture.ToolCallAccuracyJudge).ToList();
-            var input = new EvalFixture.JudgeInput(c.Input, run.Text, c.ReferenceAnswer, 
+            var judgeInput = new EvalFixture.JudgeInput(input, run.Text, c.ReferenceAnswer, 
                                     RetrievedContext.Render(run));
             var context = answerJudges
-                .Select(name => EvalFixture.Judges[name].Context?.Invoke(input))
+                .Select(name => EvalFixture.Judges[name].Context?.Invoke(judgeInput))
                 .OfType<EvaluationContext>()
                 .ToList();
 
@@ -105,7 +123,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                 : new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text));
 
             var result = await scenario.EvaluateAsync(
-                [new ChatMessage(ChatRole.User, c.Input)],
+                [new ChatMessage(ChatRole.User, input)],
                 response,
                 additionalContext: context);
             UsageTracker.AddJudge(result);
@@ -131,7 +149,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
         // plus the answer itself.
         await Assert.That(failures)
             .IsEmpty()
-            .Because($"Tools called: {ToolCallScoring.Describe(run.ToolCalls)}. " +
+            .Because($"Tools called: {ToolCallScoring.Describe(run.ToolCalls)}.{endState} " +
                      $"Answer was: {run.Text}");
     }
 

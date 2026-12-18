@@ -7,7 +7,8 @@ public class DatasetShapeTests
 {
     private static readonly string[] Intents = ["policy", "product", "cart-order", "decline"];
     private static readonly string[] Difficulties = ["easy", "medium", "hard"];
-    private static readonly string[] Setups = ["none", "placed-order", "shipped-order"];
+    private static readonly string[] Setups = ["none", "placed-order", "shipped-order", "cart-with-item"];
+    private static readonly string[] SetupsWithAnOrder = ["placed-order", "shipped-order"];
 
     // Every tool the customer agent can see. A typo in expectedToolCalls or forbiddenTools would read
     // as an agent failure (an expected tool "never called") or silently forbid nothing, so check the names.
@@ -24,6 +25,7 @@ public class DatasetShapeTests
         var dataset = EvalDataset.Load();
         var problems = new List<string>();
         var documentIds = CarvedRock.Domain.KnowledgeCorpus.Load().Select(d => d.Id).ToHashSet();
+        var productNames = SeedProductNames();
 
         if (string.IsNullOrWhiteSpace(dataset.DatasetVersion)) problems.Add("missing datasetVersion");
         foreach (var dup in dataset.Cases.GroupBy(c => c.Id).Where(g => g.Count() > 1))
@@ -36,6 +38,39 @@ public class DatasetShapeTests
             if (!Setups.Contains(c.Setup)) problems.Add($"{c.Id}: unknown setup '{c.Setup}'");
             if (c.User != "alice") problems.Add($"{c.Id}: user must be alice");
             if (string.IsNullOrWhiteSpace(c.Input)) problems.Add($"{c.Id}: empty input");
+
+            // End-state checks read the cart and the order of the one user whose state the setup resets,
+            // and only cart-order cases get a setup, so nothing else may ask for them.
+            foreach (var turn in c.History ?? [])
+                if (turn.Role is not ("user" or "assistant"))
+                    problems.Add($"{c.Id}: history role must be user or assistant, not '{turn.Role}'");
+
+            if (c.ExpectedState is { } state)
+            {
+                if (c.Intent != "cart-order")
+                    problems.Add($"{c.Id}: only cart-order cases are reset and seeded, so only they can have expectedState");
+                if (state.Cart is null && state.SeededOrderStatus is null)
+                    problems.Add($"{c.Id}: expectedState checks nothing");
+                foreach (var line in state.Cart ?? [])
+                {
+                    if (!productNames.Contains(line.Product)) problems.Add($"{c.Id}: unknown product '{line.Product}' in expectedState");
+                    if (line.Quantity < 1) problems.Add($"{c.Id}: expected quantity of {line.Product} must be at least 1");
+                }
+                // The status is of the order the setup created; without one there is nothing to look up.
+                if (state.SeededOrderStatus is { } status)
+                {
+                    if (!SetupsWithAnOrder.Contains(c.Setup))
+                        problems.Add($"{c.Id}: expects an order status, but setup '{c.Setup}' creates no order");
+                    if (status is not ("Placed" or "Shipped" or "Cancelled"))
+                        problems.Add($"{c.Id}: unknown order status '{status}'");
+                }
+            }
+
+            // {orderId} is filled in from the setup's order; with no order it would reach the model as text.
+            var usesOrderId = c.Input.Contains("{orderId}") ||
+                              (c.History ?? []).Any(t => t.Content.Contains("{orderId}"));
+            if (usesOrderId && !SetupsWithAnOrder.Contains(c.Setup))
+                problems.Add($"{c.Id}: uses {{orderId}}, but setup '{c.Setup}' creates no order");
 
             // A typo here would silently skip a judge, so check names against the registry.
             // (toolCallAccuracy is not in the registry: it judges the tool calls, not the answer text.)
@@ -75,6 +110,16 @@ public class DatasetShapeTests
         }
 
         await Assert.That(problems).IsEmpty();
+    }
+
+    // The product names in the seed data (copied next to the test assembly by the AppHost reference).
+    private static HashSet<string> SeedProductNames()
+    {
+        using var seed = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData.json")));
+        return seed.RootElement.EnumerateArray()
+            .Select(p => p.GetProperty("Name").GetString()!)
+            .ToHashSet();
     }
 
     // The calibration answers are only useful if every judge has a human score for each of them.

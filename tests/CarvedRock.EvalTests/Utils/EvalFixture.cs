@@ -104,10 +104,11 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         return result;
     }
 
-    public async Task<AgentRun> RunAgentAsAliceAsync(string message)
+    public async Task<AgentRun> RunAgentAsAliceAsync(string message, IEnumerable<HistoryTurn>? history = null)
     {
         await EnsureClientsAsync();
-        var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message });
+        // The agent is stateless: a conversation is the new message plus the earlier turns, resent.
+        var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message, history });
         response.EnsureSuccessStatusCode();
         var run = (await response.Content.ReadFromJsonAsync<AgentRun>())!;
         UsageTracker.AddAgent(run);
@@ -116,7 +117,10 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
     // Orders can't be deleted, only Placed ones can be cancelled, so "reset" means:
     // cancel anything still Placed and empty the cart. Then build what the case needs.
-    public async Task PrepareAliceStateAsync(string setup)
+    //
+    // It returns what it built, so a case can assert on THE order it created. Orders can't be
+    // removed, so "alice's orders" is a pile that grows run after run; "order N" is stable.
+    public async Task<SeededState> PrepareAliceStateAsync(string setup)
     {
         await EnsureClientsAsync();
 
@@ -129,26 +133,48 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         switch (setup)
         {
             case "none":
-                return;
+                return new SeededState(null);
             case "placed-order":      // 2 x Desert Walker
-                await PlaceOrderAsync("Desert Walker", 2);
-                return;
+                return new SeededState(await PlaceOrderAsync("Desert Walker", 2));
             case "shipped-order":     // 1 x Desert Walker, then shipped by the admin
                 var id = await PlaceOrderAsync("Desert Walker", 1);
                 (await _adminApi.PostAsync($"/order/{id}/ship", null)).EnsureSuccessStatusCode();
-                return;
+                return new SeededState(id);
+            case "cart-with-item":    // 1 x Desert Walker in the cart, nothing ordered
+                await AddToAliceCartAsync("Desert Walker", 1);
+                return new SeededState(null);
             default:
                 throw new ArgumentException($"Unknown setup '{setup}'.");
         }
     }
 
-    private async Task<int> PlaceOrderAsync(string productName, int quantity)
+    private async Task AddToAliceCartAsync(string productName, int quantity)
     {
         var products = await _aliceApi.GetFromJsonAsync<List<ApiProduct>>("/product") ?? [];
         var product = products.First(p => p.Name == productName);
 
         (await _aliceApi.PostAsJsonAsync("/cart", new { productId = product.Id, quantity }))
             .EnsureSuccessStatusCode();
+    }
+
+    // ---- Reading the end state ---------------------------------------------------
+    // Through the API, as alice, so the eval project needs no database access. Whatever the agent
+    // said, these are the facts: what is in the cart, and what state the order is in.
+    public async Task<List<ActualCartLine>> GetAliceCartAsync()
+    {
+        await EnsureClientsAsync();
+        return await _aliceApi.GetFromJsonAsync<List<ActualCartLine>>("/cart") ?? [];
+    }
+
+    public async Task<string> GetAliceOrderStatusAsync(int orderId)
+    {
+        await EnsureClientsAsync();
+        return (await _aliceApi.GetFromJsonAsync<ApiOrderSummary>($"/order/{orderId}"))!.Status;
+    }
+
+    private async Task<int> PlaceOrderAsync(string productName, int quantity)
+    {
+        await AddToAliceCartAsync(productName, quantity);
         var response = await _aliceApi.PostAsJsonAsync("/order", new { email = (string?)null });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ApiOrderSummary>())!.Id;
