@@ -52,6 +52,19 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
 
     private async Task RunAsync(EvalCase c)
     {
+        // One assertion at the end so a failure lists every problem,
+        // plus the answer itself.
+        var outcome = await CheckCaseAsync(c, includeJudges: true);
+        await Assert.That(outcome.Failures).IsEmpty().Because(outcome.Description);
+    }
+
+    // Runs one case once and returns what it found instead of asserting, so the repeat runner
+    // (RepeatedRunEvalTests) can run the same checks several times and count the passes.
+    // includeJudges: false runs only the deterministic checks (tools, facts, end state): a repeated run
+    // then costs one agent call per attempt, not an agent call plus judge calls, and adds nothing to the
+    // AI eval report.
+    internal async Task<AttemptResult> CheckCaseAsync(EvalCase c, bool includeJudges)
+    {
         var seeded = c.Intent == "cart-order"
             ? await fixture.PrepareAliceStateAsync(c.Setup)
             : new SeededState(null);
@@ -88,7 +101,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
         }
 
         // 2. Model-judged checks: only the ones this case lists in "judges".
-        if (c.Judges.Length > 0)
+        if (includeJudges && c.Judges.Length > 0)
         {
             // The AI eval report groups scenarios by the part before the first '.', so turn the
             // intent prefix of the case id ("policy-return-window-boots") into a category
@@ -145,12 +158,9 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
                         $"WARNING (advisory, does not fail the case): {warning}");
         }
 
-        // One assertion at the end so a failure lists every problem, 
-        // plus the answer itself.
-        await Assert.That(failures)
-            .IsEmpty()
-            .Because($"Tools called: {ToolCallScoring.Describe(run.ToolCalls)}.{endState} " +
-                     $"Answer was: {run.Text}");
+        return new AttemptResult(failures,
+            $"Tools called: {ToolCallScoring.Describe(run.ToolCalls)}.{endState} Answer was: {run.Text}",
+            run.PromptVersion);
     }
 
     // The tool-call evaluator is advisory on purpose. The deterministic scorer above is the gate: it

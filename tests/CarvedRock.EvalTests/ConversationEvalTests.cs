@@ -25,14 +25,22 @@ public class ConversationEvalTests(EvalFixture fixture)
     [MethodDataSource(nameof(Cases))]
     public async Task Conversation(ConversationCase c)
     {
+        // One assertion at the end, with every turn's tools, end state and answer in the message.
+        var outcome = await CheckCaseAsync(c);
+        await Assert.That(outcome.Failures).IsEmpty().Because(outcome.Description);
+    }
+
+    // Plays the conversation once and returns what it found instead of asserting, so the repeat runner
+    // (RepeatedRunEvalTests) can play it several times and count the passes.
+    internal async Task<AttemptResult> CheckCaseAsync(ConversationCase c)
+    {
         var seeded = await fixture.PrepareAliceStateAsync(c.Setup);
 
         var result = await ConversationRunner.RunAsync(c, seeded,
             (message, history) => fixture.RunAgentAsAliceAsync(message, history),
             want => ReadEndStateAsync(want, seeded));
 
-        // One assertion at the end, with every turn's tools, end state and answer in the message.
-        await Assert.That(result.Failures).IsEmpty().Because(result.Describe());
+        return new AttemptResult(result.Failures, result.Describe(), result.Turns[^1].Run.PromptVersion);
     }
 
     // Read from the API after the turn, whatever the agent said: the cart, and the seeded order's status.
