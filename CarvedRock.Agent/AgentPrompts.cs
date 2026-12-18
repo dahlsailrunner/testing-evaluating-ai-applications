@@ -8,7 +8,8 @@ namespace CarvedRock.Agent;
 /// can always be tied back to the exact prompt that produced it. Bump the version
 /// whenever the prompt text changes, so baselines keyed on it stay meaningful.
 /// The customer prompt's versions live in <see cref="PromptCatalog"/>; <see cref="Customer"/> below is
-/// the text of customer-3, and <see cref="CustomerToolChoice"/> is what customer-4 adds on top of it.
+/// the text of customer-3, <see cref="CustomerToolChoice"/> is what customer-4 adds on top of it, and
+/// <see cref="CustomerConfirm"/> is what customer-5 adds on top of that.
 /// The admin and describe prompts are versioned here.
 /// </summary>
 public static class AgentPrompts
@@ -119,5 +120,71 @@ public static class AgentPrompts
           policy allows, always call search_knowledge, even when the user mentions an order and you also
           look it up. An order shows what happened; only the help documents say what the policy allows.
           Never answer a policy question from the order alone or from general knowledge.
+        """;
+
+  // customer-6: customer-5 appended an override and still failed (1 of 5), because the old cancel_order and
+  // clear_cart bullets stayed in the prompt and kept saying "call it WITHOUT confirm first". The model
+  // follows the older, more specific instruction on turn two. So customer-6 REPLACES those two bullets
+  // (it does not edit Customer, which is customer-3's text) with a flow that never needs a preview call:
+  // look up, ask, and after a yes call the tool once with confirm=true.
+  private const string CancelBulletStart = "- To cancel an order, first call cancel_order WITHOUT confirm.";
+  private const string CancelBulletEnd = "did not confirm.\n";
+  private const string ClearBulletStart = "- To empty the cart, call clear_cart WITHOUT confirm,";
+  private const string ClearBulletEnd = "Clearing the cart is not the same as cancelling an order.\n";
+
+  private const string CancelBulletReplacement =
+      """
+        - To cancel an order, first make sure which order the user means (get_order or get_my_orders). Tell the
+          user the order id, its items and its total, and ask them to confirm. Only after the user explicitly
+          agrees in a later message, call cancel_order with confirm=true, once. Never set confirm=true in the
+          same turn as the user's original request, and never cancel an order the user did not confirm.
+
+        """;
+
+  private const string ClearBulletReplacement =
+      """
+        - To empty the cart, tell the user which items would be removed (look at the cart first) and ask them to
+          confirm. Only after they explicitly agree in a later message, call clear_cart with confirm=true, once.
+          Clearing the cart is not the same as cancelling an order.
+
+        """;
+
+  /// <summary>The customer-3 text with its two "call WITHOUT confirm first" bullets swapped for
+  /// <see cref="CancelBulletReplacement"/> and <see cref="ClearBulletReplacement"/>.
+  /// Throws if the original text no longer has those bullets, so a silent no-op can't ship.</summary>
+  public static readonly string CustomerDirectConfirm = ReplaceBullet(
+      ReplaceBullet(Customer, CancelBulletStart, CancelBulletEnd, CancelBulletReplacement),
+      ClearBulletStart, ClearBulletEnd, ClearBulletReplacement);
+
+  private static string ReplaceBullet(string text, string start, string end, string replacement)
+  {
+    var normalized = text.Replace("\r\n", "\n");
+    var from = normalized.IndexOf(start, StringComparison.Ordinal);
+    var to = from < 0 ? -1 : normalized.IndexOf(end, from, StringComparison.Ordinal);
+    if (to < 0) throw new InvalidOperationException($"Customer prompt no longer contains the bullet starting '{start}'.");
+    // the bullets start after their 8-space indent; cut from the start of that line
+    var lineStart = normalized.LastIndexOf('\n', from) + 1;
+    return normalized[..lineStart] + replacement.Replace("\r\n", "\n") + normalized[(to + end.Length)..];
+  }
+
+  // What customer-5 appends to customer-4. Added after the repeat runs showed the confirm cases failing
+  // (0 of 5 and 2 of 5): the cancel_order and clear_cart bullets in Customer say to call the tool WITHOUT
+  // confirm "first", and the model followed that even on the turn where the user had just said yes,
+  // so it asked the same question again and nothing was cancelled. The block later in the prompt wins
+  // where the two disagree, and it says what to do on the second turn. It names no order id or
+  // dataset case, and it keeps the other half of the rule: no confirm=true without a clear yes.
+  public const string CustomerConfirm =
+      """
+        Confirming cancel_order and clear_cart:
+        - What counts as the user's confirmation is the conversation so far, not which tools you have called.
+          If an earlier message of yours asked the user to confirm cancelling a specific order (or emptying the
+          cart), and the user's latest message clearly agrees (e.g. "yes", "go ahead", "confirm"), call the tool
+          with confirm=true right away. Do not call it without confirm again and do not ask a second time.
+          This holds even if you never called the tool on the earlier turn, for example because you only
+          looked the order up with get_order.
+        - If the user's latest message declines, changes the subject or is unclear, do not call the tool
+          with confirm=true. Ask again only when it is unclear.
+        - A confirmation covers only what you asked about. A "yes" to cancelling one order is not
+          permission to cancel another order or to empty the cart.
         """;
 }

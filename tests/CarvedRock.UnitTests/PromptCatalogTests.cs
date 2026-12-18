@@ -31,6 +31,21 @@ public class PromptCatalogTests
     }
 
     [Test]
+    public async Task Customer6ReplacesTheCallWithoutConfirmFirstBullets()
+    {
+        var text = PromptCatalog.GetCustomerPrompt("customer-6").Text;
+
+        await Assert.That(text).DoesNotContain("WITHOUT confirm");
+        await Assert.That(text).Contains("call cancel_order with confirm=true, once");
+        await Assert.That(text).Contains("call clear_cart with confirm=true, once");
+        // the rest of customer-3 survives the swap
+        await Assert.That(text).Contains("To reorder a previous order");
+        await Assert.That(text).Contains("Only orders with status Placed can be cancelled");
+        // and older versions are untouched
+        await Assert.That(PromptCatalog.GetCustomerPrompt("customer-4").Text).Contains("WITHOUT confirm");
+    }
+
+    [Test]
     public async Task AnUnknownVersionIsRefusedAndTheKnownOnesAreListed()
     {
         var error = Assert.Throws<ArgumentException>(() => PromptCatalog.GetCustomerPrompt("customer-99"));
