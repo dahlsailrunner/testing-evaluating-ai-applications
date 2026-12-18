@@ -24,9 +24,11 @@ public class CartTools(IHttpClientFactory httpClientFactory)
 
     [McpServerTool(Name = "clear_cart")]
     [Description("Remove every item from the signed-in user's cart (this does not cancel a placed order). " +
-                 "This is destructive, so call it WITHOUT confirm first: nothing is removed and the result " +
-                 "lists what would be removed so the user can be asked to confirm. Only after the user " +
-                 "explicitly confirms in a later message, call it again with confirm=true.")]
+                 "This is destructive. On the user's first request to clear the cart, call it WITHOUT confirm: " +
+                 "nothing is removed and the result lists what would be removed so the user can be asked to " +
+                 "confirm. If the conversation already shows the user being asked to confirm clearing the " +
+                 "cart and their latest message agrees, call it with confirm=true right away; do not repeat " +
+                 "the first call.")]
     public async Task<AdminTools.OperationResult> ClearCartAsync(
         [Description("false (the default) only describes what would be removed. Pass true only after the " +
                      "user has explicitly confirmed clearing the cart.")] bool confirm = false,
