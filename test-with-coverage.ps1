@@ -1,6 +1,7 @@
 param(
     [switch]$ShowReports,
-    [switch]$IncludeEvals  # also run the (slow, paid, LLM-judged) eval project and build its report
+    [switch]$IncludeEvals,  # also run the (slow, paid, LLM-judged) eval project and build its report
+    [string[]]$OnlyCategory # run only tests tagged with one or more of these categories, e.g. cart-order
 )
 
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue TestResults, coveragereport, "tests/CarvedRock.AppTests/bin/Debug/net11.0/playwright-artifacts"
@@ -20,17 +21,25 @@ $env:TUNIT_AGGREGATE_DIR = $aggregateDir
 # or without -IncludeEvals: they have their own script, ./judge-calibration.ps1. They are excluded by their
 # own tag, not only through "Evals", so that tag can change without the calibration tests sneaking in.
 $excluded = @("Calibration")
-if (-not $IncludeEvals) {
+if (-not $IncludeEvals -and -not $OnlyCategory) {
     $excluded += "Evals"
 }
 $conditions = ($excluded | ForEach-Object { "(Category!=$_)" }) -join "&"
+
+if ($OnlyCategory) {
+    # Naming a category is an explicit opt-in, so the "Evals" exclusion is skipped (cart-order is an
+    # eval category). Calibration stays excluded: it has its own script.
+    $included = ($OnlyCategory | ForEach-Object { "(Category=$_)" }) -join "|"
+    $conditions = "($included)&$conditions"
+}
+
 $filter = @("--treenode-filter", "/*/*/*/*[$conditions]")
 
 dotnet test @filter --coverage --coverage-output-format cobertura --coverage-settings testconfig.json
 
 reportgenerator -reports:TestResults/*.cobertura.xml -targetdir:coveragereport -reporttypes:"Html;TextSummary;"
 
-if ($IncludeEvals) {
+if ($IncludeEvals -or $OnlyCategory) {
     # The evals already ran above, so only build the report (and open it with -ShowReports).
     # EvalResults/ is not cleaned at the top of this script: eval history is kept between runs.
     & (Join-Path $PSScriptRoot "eval-report.ps1") -Show:$ShowReports
