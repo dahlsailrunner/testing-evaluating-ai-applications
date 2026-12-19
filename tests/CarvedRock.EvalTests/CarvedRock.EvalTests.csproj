@@ -15,7 +15,7 @@
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Quality" Version="11.1.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Reporting" Version="11.1.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
-    <PackageReference Include="TUnit.Aspire" Version="1.91.1" />
+    <PackageReference Include="TUnit.Aspire" Version="1.95.7" />
   </ItemGroup>
 
   <ItemGroup>
