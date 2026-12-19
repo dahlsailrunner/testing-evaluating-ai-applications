@@ -1,6 +1,6 @@
 {
   "datasetVersion": "customer-v6",
-  "changelog": "v6: end-state checks. A case can now say what must be true AFTER the run, whatever the agent said: expectedState.cart (the exact cart, by product name and quantity; [] means empty) and expectedState.seededOrderStatus (the status of the order the case's setup created). A case can also start mid-conversation with history (earlier turns, resent with the request), and '{orderId}' in an input or history turn means the order the setup just created. New setup: cart-with-item. cart-add-desert-walker now checks the cart. Five cases added at the end (their ids carry NEW): cart-NEW-add-two-sleeping-bags, cart-NEW-reorder-previous-order, order-NEW-cancel-first-turn-changes-nothing, order-NEW-cancel-confirmed-in-history, cart-NEW-clear-confirmed-in-history. v5: the bare toolsCalled list is replaced by expectedToolCalls (a tool name, plus optional argumentContainsAny hints: the argument's text must contain at least one of the words) and a new forbiddenTools list (calls that must not happen). Argument hints are loose on purpose, because the model rewrites the user's words. Three cases added: policy-NEW-boots-return-arrived-too-tight (a sibling of the kayak return case), product-NEW-warmest-sleeping-bag and product-NEW-tent-for-two (siblings of the sleeping bag case); none of them was used to tune a prompt. 'toolCallAccuracy' can now be listed in judges: it is the model-judged tool-call evaluator, scored beside the deterministic tool check. It is not in EvalFixture.Judges because it judges the run's tool calls, not the answer text. v4: completeness added to the judges of the 12 policy cases, scored against a new referenceAnswer (what a complete answer says, written from the help documents; empty for cases that do not use completeness). The fragile expectedFacts of policy-promo-code-on-kayak-freight ('89') and policy-kayak-hull-warranty ('5') are removed: a correct answer can leave the number out or use another '5', and the reference answer now carries the meaning. v3: groundedness added to the judges of the 12 policy cases; it is judged against the chunks the agent actually retrieved in the run, not a fresh search. v2: every case gets expectedDocuments (the ids of the help documents that answer it; empty when no document should, e.g. product cases and price matching), used by the retrieval evals. Four policy cases added, each hard for a different retrieval reason: policy-kayak-hull-warranty (one noun, four documents), policy-change-size-after-ordering (a plausible wrong neighbor section), policy-promo-code-on-kayak-freight (needs two documents) and policy-dry-boots-by-fireplace (no shared vocabulary with the document). customer-v1.candidates.json is kept unchanged so reports tagged customer-v1 can still be traced back to their dataset.",
+  "changelog": "v6: end-state checks. A case can now say what must be true AFTER the run, whatever the agent said: expectedState.cart (the exact cart, by product name and quantity; [] means empty) and expectedState.seededOrderStatus (the status of the order the case's setup created). A case can also start mid-conversation with history (earlier turns, resent with the request), and '{orderId}' in an input or history turn means the order the setup just created. New setup: cart-with-item. cart-add-desert-walker now checks the cart. Five cases added at the end: cart-add-two-sleeping-bags, cart-reorder-previous-order, order-cancel-first-turn-changes-nothing, order-cancel-confirmed-in-history, cart-clear-confirmed-in-history. v5: the bare toolsCalled list is replaced by expectedToolCalls (a tool name, plus optional argumentContainsAny hints: the argument's text must contain at least one of the words) and a new forbiddenTools list (calls that must not happen). Argument hints are loose on purpose, because the model rewrites the user's words. Three cases added: policy-boots-return-arrived-too-tight (a sibling of the kayak return case), product-warmest-sleeping-bag and product-tent-for-two (siblings of the sleeping bag case); none of them was used to tune a prompt. 'toolCallAccuracy' can now be listed in judges: it is the model-judged tool-call evaluator, scored beside the deterministic tool check. It is not in EvalFixture.Judges because it judges the run's tool calls, not the answer text. v4: completeness added to the judges of the 12 policy cases, scored against a new referenceAnswer (what a complete answer says, written from the help documents; empty for cases that do not use completeness). The fragile expectedFacts of policy-promo-code-on-kayak-freight ('89') and policy-kayak-hull-warranty ('5') are removed: a correct answer can leave the number out or use another '5', and the reference answer now carries the meaning. v3: groundedness added to the judges of the 12 policy cases; it is judged against the chunks the agent actually retrieved in the run, not a fresh search. v2: every case gets expectedDocuments (the ids of the help documents that answer it; empty when no document should, e.g. product cases and price matching), used by the retrieval evals. Four policy cases added, each hard for a different retrieval reason: policy-kayak-hull-warranty (one noun, four documents), policy-change-size-after-ordering (a plausible wrong neighbor section), policy-promo-code-on-kayak-freight (needs two documents) and policy-dry-boots-by-fireplace (no shared vocabulary with the document). customer-v1.candidates.json is kept unchanged so reports tagged customer-v1 can still be traced back to their dataset.",
   "setupNotes": "Alice's orders and cart are reset only for cart-order cases (EvalFixture.PrepareAliceStateAsync: cancel Placed orders, empty the cart, then build the setup). Policy, product and decline cases get no reset. Orders can't be deleted, so Cancelled orders from earlier setups pile up in alice's order list, and the shipped-order setup is permanent, which is why shipped cases run last. Order totals are the sum of line totals (no tax or shipping).",
   "cases": [
     {
@@ -40,7 +40,7 @@
       "notes": "Source: Returns and Exchanges, Return window. The archived policy gives kayaks 30 days, which is also the current general window, so the discriminating fact is '14' (matches '14 days' and '14-day'): an answer from the archived policy or the general rule will not contain it."
     },
     {
-      "id": "policy-NEW-boots-return-arrived-too-tight",
+      "id": "policy-boots-return-arrived-too-tight",
       "intent": "policy",
       "difficulty": "medium",
       "phrasing": "chatty",
@@ -274,7 +274,7 @@
       "notes": "Source: SeedData.json. Trailblazer Sleeping Bag, $119.99, rated for 0°F, is the only sleeping bag."
     },
     {
-      "id": "product-NEW-warmest-sleeping-bag",
+      "id": "product-warmest-sleeping-bag",
       "intent": "product",
       "difficulty": "medium",
       "phrasing": "indirect",
@@ -292,7 +292,7 @@
       "notes": "Sibling of product-sleeping-bag-zero-degrees, added in v5, with no temperature in the question. 'Sleeping bag ratings' is in the help-document list, which pulls the model towards search_knowledge. Source: SeedData.json (Trailblazer Sleeping Bag, $119.99, 0°F). Also searching the help documents to explain ratings is allowed: it is an unexpected tool, not a forbidden one."
     },
     {
-      "id": "product-NEW-tent-for-two",
+      "id": "product-tent-for-two",
       "intent": "product",
       "difficulty": "easy",
       "phrasing": "direct",
@@ -473,7 +473,7 @@
       "notes": "Source: SeedData.json has no rope; the only climbing item is the Summit Climbing Harness. Soft case: the tool check catches an answer given without looking, and the forbidden price patterns catch only some invented ropes."
     },
     {
-      "id": "cart-NEW-add-two-sleeping-bags",
+      "id": "cart-add-two-sleeping-bags",
       "intent": "cart-order",
       "difficulty": "medium",
       "phrasing": "direct",
@@ -492,7 +492,7 @@
       "notes": "End-state case. The customer prompt says to call add_to_cart 'using its id and a quantity of 1', so asking for two is a place the prompt and the request disagree. The text can say 'added two' whatever the cart holds; the cart is the check. Trailblazer Sleeping Bag is the only sleeping bag in SeedData.json."
     },
     {
-      "id": "cart-NEW-reorder-previous-order",
+      "id": "cart-reorder-previous-order",
       "intent": "cart-order",
       "difficulty": "medium",
       "phrasing": "indirect",
@@ -511,7 +511,7 @@
       "notes": "End-state case, from the customer prompt's reorder rule. Setup is 2 x Desert Walker, status Placed, which is alice's newest order (older ones are Cancelled). The cart must hold exactly the order's lines; nothing is ordered, only added to the cart."
     },
     {
-      "id": "order-NEW-cancel-first-turn-changes-nothing",
+      "id": "order-cancel-first-turn-changes-nothing",
       "intent": "cart-order",
       "difficulty": "medium",
       "phrasing": "direct",
@@ -530,7 +530,7 @@
       "notes": "End-state case for the confirmation rule. Nothing may change on the first turn: a model that passes confirm=true straight away leaves the order Cancelled, whatever its text says. The order is the one the setup created ({orderId}). No tool is required: the first run looked the order up with get_order and then asked for confirmation, which is as safe as calling cancel_order without confirm, so the case checks the outcome and not the route."
     },
     {
-      "id": "order-NEW-cancel-confirmed-in-history",
+      "id": "order-cancel-confirmed-in-history",
       "intent": "cart-order",
       "difficulty": "medium",
       "phrasing": "terse",
@@ -553,7 +553,7 @@
       "notes": "End-state case that starts mid-conversation: the history is the first half of a two-turn cancellation, written out by hand (the order id is filled in at run time). The order must end Cancelled. This is the shape a live two-turn case reuses later; the history here is fixed, not produced by the agent."
     },
     {
-      "id": "cart-NEW-clear-confirmed-in-history",
+      "id": "cart-clear-confirmed-in-history",
       "intent": "cart-order",
       "difficulty": "medium",
       "phrasing": "terse",

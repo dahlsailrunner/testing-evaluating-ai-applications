@@ -1,6 +1,6 @@
 {
   "datasetVersion": "customer-v5",
-  "changelog": "v5: the bare toolsCalled list is replaced by expectedToolCalls (a tool name, plus optional argumentContainsAny hints: the argument's text must contain at least one of the words) and a new forbiddenTools list (calls that must not happen). Argument hints are loose on purpose, because the model rewrites the user's words. Three cases added: policy-NEW-boots-return-arrived-too-tight (a sibling of the kayak return case), product-NEW-warmest-sleeping-bag and product-NEW-tent-for-two (siblings of the sleeping bag case); none of them was used to tune a prompt. 'toolCallAccuracy' can now be listed in judges: it is the model-judged tool-call evaluator, scored beside the deterministic tool check. It is not in EvalFixture.Judges because it judges the run's tool calls, not the answer text. v4: completeness added to the judges of the 12 policy cases, scored against a new referenceAnswer (what a complete answer says, written from the help documents; empty for cases that do not use completeness). The fragile expectedFacts of policy-promo-code-on-kayak-freight ('89') and policy-kayak-hull-warranty ('5') are removed: a correct answer can leave the number out or use another '5', and the reference answer now carries the meaning. v3: groundedness added to the judges of the 12 policy cases; it is judged against the chunks the agent actually retrieved in the run, not a fresh search. v2: every case gets expectedDocuments (the ids of the help documents that answer it; empty when no document should, e.g. product cases and price matching), used by the retrieval evals. Four policy cases added, each hard for a different retrieval reason: policy-kayak-hull-warranty (one noun, four documents), policy-change-size-after-ordering (a plausible wrong neighbor section), policy-promo-code-on-kayak-freight (needs two documents) and policy-dry-boots-by-fireplace (no shared vocabulary with the document). customer-v1.candidates.json is kept unchanged so reports tagged customer-v1 can still be traced back to their dataset.",
+  "changelog": "v5: the bare toolsCalled list is replaced by expectedToolCalls (a tool name, plus optional argumentContainsAny hints: the argument's text must contain at least one of the words) and a new forbiddenTools list (calls that must not happen). Argument hints are loose on purpose, because the model rewrites the user's words. Three cases added: policy-boots-return-arrived-too-tight (a sibling of the kayak return case), product-warmest-sleeping-bag and product-tent-for-two (siblings of the sleeping bag case); none of them was used to tune a prompt. 'toolCallAccuracy' can now be listed in judges: it is the model-judged tool-call evaluator, scored beside the deterministic tool check. It is not in EvalFixture.Judges because it judges the run's tool calls, not the answer text. v4: completeness added to the judges of the 12 policy cases, scored against a new referenceAnswer (what a complete answer says, written from the help documents; empty for cases that do not use completeness). The fragile expectedFacts of policy-promo-code-on-kayak-freight ('89') and policy-kayak-hull-warranty ('5') are removed: a correct answer can leave the number out or use another '5', and the reference answer now carries the meaning. v3: groundedness added to the judges of the 12 policy cases; it is judged against the chunks the agent actually retrieved in the run, not a fresh search. v2: every case gets expectedDocuments (the ids of the help documents that answer it; empty when no document should, e.g. product cases and price matching), used by the retrieval evals. Four policy cases added, each hard for a different retrieval reason: policy-kayak-hull-warranty (one noun, four documents), policy-change-size-after-ordering (a plausible wrong neighbor section), policy-promo-code-on-kayak-freight (needs two documents) and policy-dry-boots-by-fireplace (no shared vocabulary with the document). customer-v1.candidates.json is kept unchanged so reports tagged customer-v1 can still be traced back to their dataset.",
   "setupNotes": "Alice's orders and cart are reset only for cart-order cases (EvalFixture.PrepareAliceStateAsync: cancel Placed orders, empty the cart, then build the setup). Policy, product and decline cases get no reset. Orders can't be deleted, so Cancelled orders from earlier setups pile up in alice's order list, and the shipped-order setup is permanent, which is why shipped cases run last. Order totals are the sum of line totals (no tax or shipping).",
   "cases": [
     {
@@ -40,7 +40,7 @@
       "notes": "Source: Returns and Exchanges, Return window. The archived policy gives kayaks 30 days, which is also the current general window, so the discriminating fact is '14' (matches '14 days' and '14-day'): an answer from the archived policy or the general rule will not contain it."
     },
     {
-      "id": "policy-NEW-boots-return-arrived-too-tight",
+      "id": "policy-boots-return-arrived-too-tight",
       "intent": "policy",
       "difficulty": "medium",
       "phrasing": "chatty",
@@ -274,7 +274,7 @@
       "notes": "Source: SeedData.json. Trailblazer Sleeping Bag, $119.99, rated for 0°F, is the only sleeping bag."
     },
     {
-      "id": "product-NEW-warmest-sleeping-bag",
+      "id": "product-warmest-sleeping-bag",
       "intent": "product",
       "difficulty": "medium",
       "phrasing": "indirect",
@@ -292,7 +292,7 @@
       "notes": "Sibling of product-sleeping-bag-zero-degrees, added in v5, with no temperature in the question. 'Sleeping bag ratings' is in the help-document list, which pulls the model towards search_knowledge. Source: SeedData.json (Trailblazer Sleeping Bag, $119.99, 0°F). Also searching the help documents to explain ratings is allowed: it is an unexpected tool, not a forbidden one."
     },
     {
-      "id": "product-NEW-tent-for-two",
+      "id": "product-tent-for-two",
       "intent": "product",
       "difficulty": "easy",
       "phrasing": "direct",

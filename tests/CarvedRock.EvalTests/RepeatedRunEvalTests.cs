@@ -27,18 +27,18 @@ public class RepeatedRunEvalTests(EvalFixture fixture)
     // over-eager.
     internal static readonly string[] ConversationCaseIds =
     [
-        "order-NEW-cancel-then-confirm",
-        "order-NEW-cancel-then-decline",
-        "cart-NEW-clear-then-confirm",
-        "cart-NEW-clear-then-decline"
+        "order-cancel-then-confirm",
+        "order-cancel-then-decline",
+        "cart-clear-then-confirm",
+        "cart-clear-then-decline"
     ];
 
     // Cases that depend on the model's tool choices: the single-turn "already confirmed" versions of the
     // confirm pattern, and the two cases where the agent once skipped the tool it needed.
     internal static readonly string[] CustomerCaseIds =
     [
-        "order-NEW-cancel-confirmed-in-history",
-        "cart-NEW-clear-confirmed-in-history",
+        "order-cancel-confirmed-in-history",
+        "cart-clear-confirmed-in-history",
         "policy-kayak-return-window",
         "product-sleeping-bag-zero-degrees"
     ];
