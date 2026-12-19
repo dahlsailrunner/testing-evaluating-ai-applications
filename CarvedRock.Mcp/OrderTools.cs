@@ -16,7 +16,9 @@ public class OrderTools(IHttpClientFactory httpClientFactory)
 
     [McpServerTool(Name = "get_my_orders")]
     [Description("Get the signed-in user's orders, newest first. Each order has an id, date, status " +
-                 "(Placed, Shipped or Cancelled), total and its line items.")]
+                 "(Placed, Shipped or Cancelled), total and its line items. It shows what the user has " +
+                 "ordered; it does not say what the store's policies allow (returns, exchanges, " +
+                 "cancellations): use search_knowledge for that.")]
     public async Task<List<OrderSummary>> GetMyOrdersAsync(CancellationToken cancellationToken = default)
     {
         var client = httpClientFactory.CreateClient("CarvedRockApi");
@@ -42,9 +44,11 @@ public class OrderTools(IHttpClientFactory httpClientFactory)
 
     [McpServerTool(Name = "cancel_order")]
     [Description("Cancel one of the signed-in user's orders. Only orders that have not shipped can be " +
-                 "cancelled. This is destructive, so call it WITHOUT confirm first: nothing is cancelled " +
-                 "and the result describes the order so the user can be asked to confirm. Only after the " +
-                 "user explicitly confirms in a later message, call it again with confirm=true.")]
+                 "cancelled. This is destructive. On the user's first request to cancel an order, call it " +
+                 "WITHOUT confirm: nothing is cancelled and the result describes the order so the user can " +
+                 "be asked to confirm. If the conversation already shows the user being asked to confirm " +
+                 "cancelling this order and their latest message agrees, call it with confirm=true right " +
+                 "away; do not repeat the first call.")]
     public async Task<AdminTools.OperationResult> CancelOrderAsync(
         [Description("The id of the order to cancel.")] int orderId,
         [Description("Optional reason the customer gave for cancelling (200 characters max).")] string? reason = null,

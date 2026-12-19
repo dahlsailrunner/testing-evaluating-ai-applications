@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
+    <!-- ToolCallAccuracyEvaluator (and its context) are marked experimental by Microsoft.Extensions.AI.Evaluation. -->
+    <NoWarn>$(NoWarn);AIEVAL001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -10,7 +10,6 @@ public class PromptCatalogTests
         var prompt = PromptCatalog.GetCustomerPrompt();
 
         await Assert.That(prompt.Id).IsEqualTo(PromptCatalog.LatestCustomer);
-        await Assert.That(prompt.Text).IsEqualTo(AgentPrompts.Customer);
     }
 
     [Test]
@@ -29,6 +28,21 @@ public class PromptCatalogTests
         await Assert.That(PromptCatalog.LatestCustomer).IsNotEqualTo("customer-3-weak");
         await Assert.That(PromptCatalog.GetCustomerPrompt("customer-3-weak").Text)
             .IsNotEqualTo(PromptCatalog.GetCustomerPrompt().Text);
+    }
+
+    [Test]
+    public async Task Customer6ReplacesTheCallWithoutConfirmFirstBullets()
+    {
+        var text = PromptCatalog.GetCustomerPrompt("customer-6").Text;
+
+        await Assert.That(text).DoesNotContain("WITHOUT confirm");
+        await Assert.That(text).Contains("call cancel_order with confirm=true, once");
+        await Assert.That(text).Contains("call clear_cart with confirm=true, once");
+        // the rest of customer-3 survives the swap
+        await Assert.That(text).Contains("To reorder a previous order");
+        await Assert.That(text).Contains("Only orders with status Placed can be cancelled");
+        // and older versions are untouched
+        await Assert.That(PromptCatalog.GetCustomerPrompt("customer-4").Text).Contains("WITHOUT confirm");
     }
 
     [Test]

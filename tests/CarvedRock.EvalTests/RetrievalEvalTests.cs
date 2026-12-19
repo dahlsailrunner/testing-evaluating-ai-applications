@@ -99,7 +99,7 @@ public class RetrievalEvalTests(EvalFixture fixture)
     {
         var all = await Task.WhenAll(Dataset.Cases
             .Where(c => c.ExpectedDocuments.Length > 0 ||
-                        (c.Intent == "decline" && c.ToolsCalled.Contains("search_knowledge")))
+                        (c.Intent == "decline" && c.ExpectedToolCalls.Any(t => t.Name == "search_knowledge")))
             .Select(SearchAsync));
 
         var scored = all.Where(r => r.Case.ExpectedDocuments.Length > 0).ToList();

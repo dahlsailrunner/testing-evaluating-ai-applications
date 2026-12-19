@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Aspire.Hosting.Testing;
 using Duende.IdentityModel.Client;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.AI.Evaluation.Reporting;
 using Microsoft.Extensions.AI.Evaluation.Reporting.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
 using OpenAI;
 using Projects;
 using TUnit.Aspire;
@@ -31,6 +33,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
         ConfigureReporting();
         await EnsureClientsAsync();   // tokens once, up front (tests run in parallel)
+        _toolDefinitions = await LoadToolDefinitionsAsync();
     }
 
     // Aspire reports the API healthy as soon as Kestrel is up, but the help
@@ -101,10 +104,11 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         return result;
     }
 
-    public async Task<AgentRun> RunAgentAsAliceAsync(string message)
+    public async Task<AgentRun> RunAgentAsAliceAsync(string message, IEnumerable<HistoryTurn>? history = null)
     {
         await EnsureClientsAsync();
-        var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message });
+        // The agent is stateless: a conversation is the new message plus the earlier turns, resent.
+        var response = await _aliceAgent.PostAsJsonAsync("/agent/run", new { message, history });
         response.EnsureSuccessStatusCode();
         var run = (await response.Content.ReadFromJsonAsync<AgentRun>())!;
         UsageTracker.AddAgent(run);
@@ -113,7 +117,10 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
     // Orders can't be deleted, only Placed ones can be cancelled, so "reset" means:
     // cancel anything still Placed and empty the cart. Then build what the case needs.
-    public async Task PrepareAliceStateAsync(string setup)
+    //
+    // It returns what it built, so a case can assert on THE order it created. Orders can't be
+    // removed, so "alice's orders" is a pile that grows run after run; "order N" is stable.
+    public async Task<SeededState> PrepareAliceStateAsync(string setup)
     {
         await EnsureClientsAsync();
 
@@ -126,26 +133,48 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         switch (setup)
         {
             case "none":
-                return;
+                return new SeededState(null);
             case "placed-order":      // 2 x Desert Walker
-                await PlaceOrderAsync("Desert Walker", 2);
-                return;
+                return new SeededState(await PlaceOrderAsync("Desert Walker", 2));
             case "shipped-order":     // 1 x Desert Walker, then shipped by the admin
                 var id = await PlaceOrderAsync("Desert Walker", 1);
                 (await _adminApi.PostAsync($"/order/{id}/ship", null)).EnsureSuccessStatusCode();
-                return;
+                return new SeededState(id);
+            case "cart-with-item":    // 1 x Desert Walker in the cart, nothing ordered
+                await AddToAliceCartAsync("Desert Walker", 1);
+                return new SeededState(null);
             default:
                 throw new ArgumentException($"Unknown setup '{setup}'.");
         }
     }
 
-    private async Task<int> PlaceOrderAsync(string productName, int quantity)
+    private async Task AddToAliceCartAsync(string productName, int quantity)
     {
         var products = await _aliceApi.GetFromJsonAsync<List<ApiProduct>>("/product") ?? [];
         var product = products.First(p => p.Name == productName);
 
         (await _aliceApi.PostAsJsonAsync("/cart", new { productId = product.Id, quantity }))
             .EnsureSuccessStatusCode();
+    }
+
+    // ---- Reading the end state ---------------------------------------------------
+    // Through the API, as alice, so the eval project needs no database access. Whatever the agent
+    // said, these are the facts: what is in the cart, and what state the order is in.
+    public async Task<List<ActualCartLine>> GetAliceCartAsync()
+    {
+        await EnsureClientsAsync();
+        return await _aliceApi.GetFromJsonAsync<List<ActualCartLine>>("/cart") ?? [];
+    }
+
+    public async Task<string> GetAliceOrderStatusAsync(int orderId)
+    {
+        await EnsureClientsAsync();
+        return (await _aliceApi.GetFromJsonAsync<ApiOrderSummary>($"/order/{orderId}"))!.Status;
+    }
+
+    private async Task<int> PlaceOrderAsync(string productName, int quantity)
+    {
+        await AddToAliceCartAsync(productName, quantity);
         var response = await _aliceApi.PostAsJsonAsync("/order", new { email = (string?)null });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ApiOrderSummary>())!.Id;
@@ -153,6 +182,28 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
 
     private record ApiOrderSummary(int Id, string Status);
     private record ApiProduct(int Id, string Name);
+
+    // ---- Tool definitions, for the tool-call evaluator ----------------------------
+    // The evaluator judges a call against what the tool says it does, so it needs the same tool
+    // list the agent was given. Ask the MCP server once, as the customer (alice), so the list matches
+    // what her agent runs see: the admin-only tools are not in it.
+    private IReadOnlyList<AITool> _toolDefinitions = [];
+    public IReadOnlyList<AITool> ToolDefinitions => _toolDefinitions;
+
+    private async Task<IReadOnlyList<AITool>> LoadToolDefinitionsAsync()
+    {
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = App.GetEndpoint("mcp", "https"),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string>
+            {
+                ["Authorization"] = $"Bearer {await GetTokenAsync("m2m")}"
+            }
+        });
+        await using var mcp = await McpClient.CreateAsync(transport);
+        return [.. await mcp.ListToolsAsync()];
+    }
 
     // ---- Judges: the one place that defines what each dataset "judges" name means ----
     // A case lists names (e.g. "judges": ["relevance"]); this maps each name to the
@@ -183,6 +234,16 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
                                 CompletenessEvaluator.CompletenessMetricName, 4,
                 input => new CompletenessEvaluatorContext(input.ReferenceAnswer)),
         };
+
+    // The tool-call evaluator is NOT in the Judges registry above, on purpose. Every entry there judges
+    // the answer text and has a hand-scored calibration set; this one judges the run's tool calls and
+    // needs the tool definitions plus the calls themselves. A case opts in by listing this name in its
+    // "judges", and the dataset test takes care of the rest.
+    public const string ToolCallAccuracyJudge = "toolCallAccuracy";
+    private static readonly IEvaluator ToolCallEvaluator = new ToolCallAccuracyEvaluator();
+
+    private static IEvaluator EvaluatorFor(string judge) =>
+        judge == ToolCallAccuracyJudge ? ToolCallEvaluator : Judges[judge].Evaluator;
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
     // that wants a different set of judges needs a different configuration. Everything
@@ -234,7 +295,7 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         return _configs.GetOrAdd(string.Join('+', names), _ =>
             DiskBasedReportingConfiguration.Create(
                 storageRootPath: _storagePath!,
-                evaluators: names.Select(n => Judges[n].Evaluator),
+                evaluators: names.Select(EvaluatorFor),
                 chatConfiguration: _judgeChat,
                 enableResponseCaching: false,
                 executionName: _executionName!));

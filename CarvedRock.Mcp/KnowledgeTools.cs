@@ -35,7 +35,9 @@ public class KnowledgeTools(IHttpClientFactory httpClientFactory)
     [Description("Search CarvedRock's help documents: returns and exchanges, shipping, warranty, boot fit " +
                  "and sizing, boot care, layering, sleeping bag ratings, tent care, kayak sizing and " +
                  "transport, order changes and cancellation, and promotions. Use it for any question about " +
-                 "CarvedRock policies or how to choose, use or care for gear - not for looking up products. " +
+                 "CarvedRock policies (including whether something can be returned, exchanged or cancelled) " +
+                 "or how to choose, use or care for gear. It does not know which products CarvedRock sells " +
+                 "or what they cost: use get_products for that. " +
                  "Results are ranked by similarity to the query, best first. Each has the document title, " +
                  "section heading, text and a similarity score. They are the closest matches, not " +
                  "guaranteed answers, so check that they actually address the question.")]

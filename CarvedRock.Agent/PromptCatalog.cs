@@ -14,11 +14,27 @@ public record PromptVersion(string Id, string Text);
 /// traces) meaningful. </summary>
 public static class PromptCatalog
 {    
-    public const string LatestCustomer = "customer-3";
+    public const string LatestCustomer = "customer-6";
 
     private static readonly Dictionary<string, PromptVersion> CustomerVersions = new()
     {
         ["customer-3"] = new("customer-3", AgentPrompts.Customer),
+
+        // customer-3 plus a "choosing between the help documents and the product and order tools" block.
+        // Added for the tool-call evals: customer-3 often answered a return question from the user's
+        // orders without searching the help documents, and a catalogue question from the help
+        // documents without looking at the products.
+        ["customer-4"] = new("customer-4", AgentPrompts.Customer + "\n" + AgentPrompts.CustomerToolChoice),
+
+        // customer-4 plus a "confirming cancel_order and clear_cart" block. Added for the Module 4 repeat
+        // runs: the confirm cases passed or failed by luck on customer-4 because the base text and the
+        // tool descriptions disagreed about what to do after the user says yes.
+        ["customer-5"] = new("customer-5", AgentPrompts.Customer + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm),
+
+        // customer-5 still failed the live confirm case (1 of 5) because the old "call cancel_order WITHOUT
+        // confirm first" bullets were still in the prompt. customer-6 swaps those bullets for a flow with no
+        // preview call, then keeps customer-4's tool-choice block and customer-5's confirm block.
+        ["customer-6"] = new("customer-6", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm),
 
         // Deliberately BAD, for the evaluation demos: it still searches 
         // the knowledge base, then refuses to answer the question. The 
