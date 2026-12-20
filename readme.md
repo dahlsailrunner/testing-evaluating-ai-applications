@@ -1,11 +1,11 @@
 # Testing and Evaluating AI Applications in .NET
 
-Companion repo for a course on testing AI features in ASP.NET Core 11. **CarvedRock Fitness** is a
-working Aspire store with an AI chat assistant, a RAG knowledge base and a product-description
-generator. The app is the subject; the *tests* are the point. Comments in the test utility classes
-explain why each technique was chosen.
+Companion repo for a course on testing AI features in ASP.NET Core 11 using Aspire for
+orchestration. **CarvedRock Fitness** is an e-commerce app with an AI chat assistant, a
+RAG knowledge base and a product-description generator. The app is the subject; the *tests*
+are the point. Comments in the test utility classes explain why each technique was chosen.
 
-Principle: use the cheapest check that can catch the problem (code, then retrieval metrics, then a
+**Principle**: use the cheapest check that can catch the problem (code, then retrieval metrics, then a
 model judge), and check the judge before you trust it.
 
 ## Run it
