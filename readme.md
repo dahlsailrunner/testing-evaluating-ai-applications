@@ -10,7 +10,7 @@ model judge), and check the judge before you trust it.
 
 ## Run it
 
-Prerequisites: [Aspire](https://aspire.dev/get-started/prerequisites/), Docker and an OpenAI key.
+Prerequisites: [Aspire](https://aspire.dev/get-started/prerequisites/), C# 11 runtime, and an OpenAI key.
 
 ```powershell
 aspire secret set Parameters:openaiKey <your-openai-key>
