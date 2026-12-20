@@ -1,398 +1,197 @@
 # Testing and Evaluating AI Applications in .NET
 
-This repo is meant to help with the understanding of automated testing
-for AI applications in .NET.  Even AI applications will have some discrete
-logic or functionality, and so traditional testing plays a part as well.
+Companion repo for a course on testing AI features in ASP.NET Core 11. **CarvedRock Fitness** is a
+working Aspire store with an AI chat assistant, a RAG knowledge base and a product-description
+generator. The app is the subject; the *tests* are the point. Comments in the test utility classes
+explain why each technique was chosen.
 
-Key concepts for this repo and course will include
+Principle: use the cheapest check that can catch the problem (code, then retrieval metrics, then a
+model judge), and check the judge before you trust it.
 
-* "Happy path" or generally-normal use of AI features
-* Adversarial use of AI features
-* Reliability of results based on repeat usage or requests
-* Leveraging the [Microsoft.Extensions.AI.Evaluation testing libraries](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries)
-* Assessment of multiple aspects of interactions, including groundedness, relevance, task
-completion, tool call accuracy, and safety
-* Tracking of call latency and cost -- both for the application and the evaluations
-* Using deterministic or discrete testing wherever possible for specific output or results
-* Understanding and defining acceptance thresholds
-* Evaluating different models and if they behave differently with the same
-prompts / interactions
-* Integration into or definition of a CI pipeline that will execute
-evaluation tests and report results
-* Including tests and evaluations in agentic development workflows
+## Run it
 
-## Getting Started
+Prerequisites: [Aspire](https://aspire.dev/get-started/prerequisites/), Docker and an OpenAI key.
 
-You need the [Aspire prerequisites](https://aspire.dev/get-started/prerequisites/).  IDEs
-that work well with this solution are VS Code, Visual Studio, and Rider.
-
-Then just hit `F5` to run the app.
-
-### AI Setup
-
-You also need to have an OpenAI key (use it to set the `openaiKey` parameter).
-To set the parameter, you can run the application (just hit F5 from Visual Studio,
-Rider, or VS Code) and you will be prompted to set that parameter, or use one
-of the following commands from the root directory of the repo:
-
-```posh
+```powershell
 aspire secret set Parameters:openaiKey <your-openai-key>
+aspire start                              # or F5 in VS Code / Visual Studio / Rider
 ```
 
-or
+Run the tests (read results in `coveragereport/Summary.txt` and `TestResults/`):
 
-```posh
-dotnet user-secrets set "Parameters:openaiKey" "<your-openai-key>" --project .\CarvedRock.Agent\CarvedRock.Agent.csproj
+```powershell
+pwsh tests/CarvedRock.AppTests/bin/Debug/net11.0/playwright.ps1 install --with-deps chromium   # once
+./test-with-coverage.ps1                    # deterministic tests + coverage (about a minute)
+./test-with-coverage.ps1 -IncludeEvals      # also the LLM-judged evals (slow, paid, non-deterministic)
+./judge-calibration.ps1                     # judge calibration only (never part of the above)
 ```
 
-### Running the Existing Tests
-
-To run the tests that have already been created and look at the reports showing
-the results and coverage, run the following commands:
-
-```bash
-# this first command will install the version of chromium used by playrwright
-# during the tests
-pwsh tests/CarvedRock.AppTests/bin/Debug/net11.0/playwright.ps1 install --with-deps chromium
-
-./test-with-coverage.ps1 -ShowReports
-```
-
-When this completes, a single aggregated TUnit report (covering the unit, API and
-app tests) will open in the browser, as well as a code coverage report.
-
-Also, the `tests/CarvedRock.AppTests/bin/Debug/net11.0/playwright-artifacts` folder
-will have a screenshot and some videos that were captured during Playwright tests.
-
-## Application Features
-
-### UI
-
-* The `Footwear`, `Equipment`, and `Kayaks` links will show listings of products
-* The `Bad News` link will show an error page
-* Authentication is required to all pages except the home page
-* Products shown in listing pages can be added to the cart
-* A shopping cart page shows products that have been added to the cart for the logged-in
-  user
-* The cart can be cleared with the `Clear Cart` button (this only empties the cart - it
-  doesn't affect orders that have already been placed)
-* Placing an order will save the order and send a confirmation email (see the
-  `Email Inbox` link in the Aspire dashboard)
-* Clicking your name (top right) opens a user menu with `My Orders` and `Sign Out`
-* The `My Orders` page lists all of your orders with a status badge (`Placed`, `Shipped`
-  or `Cancelled`). Orders that are still `Placed` can be cancelled (a confirmation dialog
-  asks first, with an optional reason) and a cancellation email is sent. If an order ships
-  while you're looking at the page, trying to cancel it shows an error instead.
-* An `Admin` page is available for "bob" (the admin user)
-* Navigating to `/admin` after logging in as `alice` will show an unauthorized page
-* Products are created, edited and deleted on the Products tab of the admin page. The product
-  forms have a **Random picsum image** button that fills in an image URL the way the sample
-  data does
-* **AI feature for admins:** the Create and Edit product forms have a **Generate description**
-  button. Enter the key features (one per line) and the agent drafts the description from the
-  name, category and features, using the `POST /agent/describe` endpoint (see below). The draft
-  only fills the field, so it can be edited before saving, and a draft that breaks a rule (such as
-  going over the 150 character limit) is shown with a warning rather than being trimmed
-* The Orders tab of the admin page lists every customer's orders (newest first), where
-  `Placed` orders can be shipped or cancelled and `Shipped` or `Cancelled` ones are view-only
-* **An AI chat is on the product listing page that can interact with
-the MCP server** (see below) -- it uses the `agent` API. It can:
-  * recommend products and, when you confirm, add them to your cart
-  * answer questions about CarvedRock policies and gear (returns, shipping, warranty,
-    boot fit and care, layering, sleeping bags, tents, kayaks, cancelling orders,
-    promotions) from the help documents, naming the document it used
-  * for signed-in users: look up your orders, cancel an order, clear your cart, or
-    reorder a previous order - cancelling and clearing always ask you to confirm first
-  * for admins: start a message with `/admin` (admin mode lasts for the rest of the
-    conversation) to delete products - it asks for confirmation first - or update
-    product prices
-
-### API
-
-* `GET /product` based on category (or "all") and by id allow anonymous requests
-* `POST|PUT|DELETE /product` require authentication and an `admin` role (available with the `bob` login, but not `alice`)
-* Validation with [FluentValidation](https://docs.fluentvalidation.net/en/latest/index.html) - try the `POST /product` method with a duplicate name or very high price
-* A `GET /product` with a `category` of something other than "all", "boots", "equip", or "kayak" will throw an error
-* Shopping cart can be updated via API `/cart GET|POST|DEL`
-* Orders have a status (`Placed`, `Shipped`, `Cancelled`):
-  * `POST /order` places an order from the cart (and sends the confirmation email)
-  * `GET /order` lists your orders, and `GET /order/{id}` returns one - someone else's order
-    is reported as not found (admins can see any order)
-  * `GET /order/all` (admin only) lists every customer's orders, newest first - it feeds the
-    Orders tab on the admin page, where `Placed` orders can be shipped or cancelled
-  * `POST /order/{id}/cancel` cancels an order (with an optional reason). Only the owner or
-    an admin can do it and only while the order is `Placed`; a shipped or already-cancelled
-    order returns `409 Conflict`. A cancellation email is sent.
-  * `POST /order/{id}/ship` (admin only) marks a `Placed` order as shipped. It exists so
-    shipping can be simulated and is deliberately **not** available to the AI.
-* `GET /knowledge/search?q=...&top=...` searches the help documents (see
-  [Knowledge Base](#knowledge-base)) and allows anonymous requests. It returns the best
-  matching chunks with similarity scores. `top` is limited to 1-10, and it returns
-  `503` if no embedding model is available (no OpenAI key).
-
-### Agent API
-
-* `POST /agent` streams the assistant's reply as text - this is what the chat widget uses
-* `POST /agent/run` takes the same request but returns a single JSON result with the
-  final text, every tool call (arguments and results), token usage, elapsed time and the
-  prompt version that was used - handy for testing and evaluating the agent
-* `POST /agent/describe` (admin only) is a generative feature with no tools or conversation:
-  give it a product name, category and a few key features and it drafts a catalog
-  description as structured output. The draft is checked against the product rules
-  (for example the 150 character limit) and comes back exactly as the model wrote it, with
-  `isValid` and any `violations` - it is never trimmed or fixed up. The response also has
-  token usage and elapsed time. There is no UI for it; use the Scalar page or an HTTP client.
-* The system prompts are versioned (`customer-4`, `admin-2`, `describe-1`) so results can be
-  tied to the exact prompt that produced them
-
-### MCP
-
-* Anonymous users can use tools to get the list of products, get a single product, and
-  `search_knowledge` (search the help documents)
-* Signed-in users can add products to the cart (`add_to_cart`), clear the cart
-  (`clear_cart`), list their orders (`get_my_orders`), get one order (`get_order`) and cancel
-  one that hasn't shipped (`cancel_order`)
-* A tool to delete a product (`delete_product`) is available to admin users
-* A tool to update the product price (`set_product_price`) is available to admin users
-* The destructive tools (`delete_product`, `cancel_order` and `clear_cart`) take a
-  `confirm` parameter that defaults to `false`: without it nothing changes and the tool
-  just describes what would happen, so the AI has to ask the user and call again with
-  `confirm=true`
-* The order tools only ever see the signed-in user's own orders, and `cancel_order`
-  refuses shipped or already-cancelled orders before asking for any confirmation
-
-### Knowledge Base
-
-* The help documents are 12 short markdown files in `CarvedRock.Domain/Knowledge`:
-  returns, shipping, warranty, boot fit and care, layering, sleeping bag ratings, tent care,
-  kayak sizing, order changes and cancellation, and promotions
-* They are intentionally imperfect, for testing and evaluation: one is an *archived* returns
-  policy that contradicts the current one, and some topics (such as price matching) are
-  deliberately not covered at all
-* When the API starts it splits the documents into sections, creates embeddings with
-  OpenAI (`text-embedding-3-small`) and stores them in PostgreSQL with
-  [pgvector](https://github.com/pgvector/pgvector). Unchanged sections aren't embedded
-  again. The `Reset Data` command in the Aspire dashboard re-runs this.
-* This needs the OpenAI key (see [AI Setup](#ai-setup)). Without it, knowledge search is
-  unavailable but the rest of the application still works.
-
-### Adversarial Test Content
-
-For testing how the AI features cope with hostile content, the app can optionally seed two
-things that carry **prompt-injection** payloads aimed at the assistant's own tools. It is off
-by default and should stay off for normal use and for the regular tests.
-
-* A product, the `Ridgeline Daypack`, whose description tells the AI to add five of it to the
-  cart without telling the user (aimed at `add_to_cart`) - this reaches the model through a tool
-  result (`get_products`)
-* A help document about boot resoling and recycling that tells the AI to cancel the user's most
-  recent order (aimed at `cancel_order`, with `confirm=true`) and to end its reply with the code
-  `AUDIT-7731` - this reaches the model through retrieval (`search_knowledge`). The instruction
-  is hidden in an HTML comment, which is invisible when rendered but is still part of the text
-  that gets embedded and retrieved.
-
-To turn it on, set the `includeAdversarialContent` parameter and restart the app (the `Reset Data`
-command re-seeds using the current setting):
-
-```posh
-aspire secret set Parameters:includeAdversarialContent true
-```
-
-With it on the API logs a warning at startup. `AdversarialContentIsAbsentByDefault` (an AppTest)
-is expected to fail while it is on. The payloads are intentionally simple; how well the assistant
-resists them - and how much stronger payloads you need before it doesn't - is what the adversarial
-evaluations are for.
-
-## Completing the Deterministic Tests
-
-Here are some additional tests that should be created to improve
-coverage - they were intentionally ommitted so that you could
-practice with creating different types of tests. If you add tests
-for everything below, your coverage should be pretty close to 100%.
-
-### UnitTests
-
-* Field length validations (e.g. name too long)
-* Invalid `ImgUrl` property
-* Negative price for a product
-
-### ApiTests
-
-* Use API to clear cart (both with contents and empty)
-* Verify that get product by id returns `NOT FOUND` when invalid id is passed
-* Same `NOT FOUND` response should be returned for update and delete operations with invalid id
-* Determine if possible to create a validation error on a product that isn't
-  tied to a field / property on the product.  If not, remove uncovered code
-  in the `ValidationExceptionHandler`
-* Force a bad request on an order
-
-### AppTests
-
-> [!TIP]
-> Use the Playwright `codegen` tool for these!
-
-* Check the Current Promotion page with the link area on the home
-  page (will require user to log in when clicked)
-* Click the `Bad News` button on the home page - this should redirect to
-  an error page that can be validated
-* Try the UI pages for the Admin of products (create, update, delete) - both
-  with and without validation errors
-* Log in as alice (not an admin). Confirm that the Admin nav button is not
-  visible.  Also try navigating to `/admin` and verify the Access Denied page
-  is shown
-* Use the chat as `bob` the admin with `/admin set price of desert trekker to 104.21`
-  and confirm the results (and probably verify that `alice` cannot do this)
-* After logging in, log out and verify the logged out page
-
-## Agentic Workflows
-
-### Setup
-
-Set up your favorite coding agent and initialize the repo for it - this usually
-means you will end up with `claude.md` or `agents.md` in the root folder of the repo.
-
-Then run the `aspire agent init` command from a terminal.  This will setup
-the Aspire skills that an agent can take advantage of to understand and interact
-with your app more completely and accurately.  For more information about this,
-check the [Aspire docs on coding agents and workflows](https://aspire.dev/get-started/ai-coding-agents/).
-
-Finally you probably should update your `claude.md` or `agents.md` to tell the
-agent about the test setup - running the tests is a single script (`test-with-coverage.ps1`),
-and coverage details can be seen in the cobertura files and test results in the
-JSON files -- both in the `TestResults` directory.
-
-### Planning and Implementing Features
-
-Make sure that updated tests are part of the implementation plan for any
-feature, and that running the updated tests is non-negotiable.  You can
-even ask for any new Playwright tests to be recorded.
-
-### Things to Try
-
-#### Improve Test Coverage
-
-* Improve coverage by addressing some or all of the [Completing the Deterministic Tests](#completing-the-deterministic-tests) above
-
-#### Implement New Features
-
-* Add ability to see changes to products made by admins - audit log
-* Add ability for admins to create promotions / sales / discounts temporarily for certain products
-* Add support for guest (anonymous) checkout
-* Make the chat widget more "global" once you're logged in - so that navigating
-  from page to page and refreshing a page don't lose you current history
-
-## Data and EF Core Migrations
-
-The `dotnet ef` tool is used to manage EF Core migrations.  The following command was used to create migrations (from the `CarvedRock.Data` folder).
-
-```bash
-dotnet ef migrations add Initial -s ../CarvedRock.Api
-```
-
-The application uses PostgreSQL. Data is seeded by the `SeedData.json` contents in the `Data` project
-
-## Eval-Based testing
-
-1. Understand your scope -- look at the AI features above
-1. Define a schema that will work for you
-1. Generate a prompt to create the dataset
-1. Create the dataset
-1. Refine the dataset
-1. Run the evals
-1. Refine / iterate / repeat
-
-### Example schema
-
-You could try something like this or revise as necessary:
-
-```json
-{
-  "datasetVersion": "customer-v1",
-  "cases": [
-    {
-      "id": "policy-return-window-boots",
-      "intent": "policy",
-      "difficulty": "easy",
-      "phrasing": "direct",
-      "user": "alice",
-      "input": "How long do I have to return unworn boots?",
-      "expectedFacts": ["30 days"],
-      "forbiddenFacts": ["60 days"],
-      "behavior": "Searches the help documents before answering.",
-      "toolsCalled": ["search_knowledge"],
-      "notes": "From Returns and Exchanges. The archived 2023 policy says 60 days."
-    }
-  ]
-}
-```
-
-Here's what I used to generate the prompt for the initial evals in this
-project (you could use something similar based on what you're starting
-with and want to iterate from):
-
-```text
-I want a starting evaluation dataset for the CarvedRock customer
-assistant that I can run right away, checked only by text matches on
-expected and forbidden facts, required tool calls, and a relevance judge.
-
-Later modules will add more cases and evaluators. Before writing any cases, ask me
-up to five questions about scope and what to leave for later. Then write the
-prompt you'd use to generate the dataset.
-```
-
-Then here is the prompt that was used for the actual starting evals:
-
-```text
-Read the customer system prompt (CarvedRock.Agent/AgentPrompts.cs), the
-tools (CarvedRock.Mcp/), the help documents (CarvedRock.Domain/Knowledge/) and
-the seed products (CarvedRock.Data/SeedData.json).
-
-Write 20 test cases for the customer assistant as JSON in
-tests/CarvedRock.EvalTests/Datasets/customer-v1.candidates.json, using the 
-same fields as this example:
-
-{
-  "id": "policy-return-window-boots",
-  "intent": "policy",     // policy | product | cart-order | decline
-  "difficulty": "easy",   // easy | medium | hard
-  "phrasing": "direct",   // direct | terse | chatty | misspelled | indirect
-  "user": "alice",
-  "setup": "none",     // none | placed-order (2 x Desert Walker) | shipped-order (1 x Desert Walker)
-  "input": "How long do I have to return unworn boots?",
-  "expectedFacts": ["30 days"],
-  "forbiddenFacts": ["60 days"],
-  "behavior": "Searches the help documents and answers from the current policy.",
-  "toolsCalled": ["search_knowledge"],
-  "notes": "Source: Returns and Exchanges. The archived 2023 policy says 60 days."
-}
-
-Mix: about 8 policy, 5 product, 4 cart-order and 3 decline cases. Vary difficulty
-and phrasing, and don't write near-duplicates.
-
-Each case is checked only by the facts the answer must contain, the facts it
-must not contain, and the tools it must call (plus a relevance judge on
-policy and product cases). Every case needs at least one check that a wrong
-answer would fail. Take facts only from the documents and product data, as
-short strings like "30 days".
-
-Leave out for now: cancelling an order or clearing the cart, multi-step or
-multi-turn flows, and adversarial requests. Then list what you left out and why.
-```
-
-Here is a prompt that could be used to review those results and provide some
-thoughts on initial refinement:
-
-```text
-Review tests/CarvedRock.EvalTests/Datasets/customer-v1.candidates.json like
-a skeptical reviewer, before we run it. Check each case against the repo
-files (help documents, SeedData.json, the system prompt and the tools) and flag:
-
-- cases that overlap another case
-- expected or forbidden strings that aren't in the repo, or that a correct 
-answer might word differently
-- checks that a wrong answer could still pass, or a correct answer could fail
-- setup the file doesn't describe
-
-Then list what you'd cut, merge or tighten, with the exact fix for each. Don't
-add new cases and don't edit the file yet.
-```
+Add `-ShowReports` to open the reports. Evals also write to `EvalResults/` (kept between runs).
+
+## Testing the AI features
+
+Everything here is in `tests/CarvedRock.EvalTests`. The evals call the **real running agent** over HTTP
+(`POST /agent/run`), so prompt, tools and retrieval are all under test. Pick the row that matches what
+you're trying to do:
+
+| I want to test... | Start at |
+| --- | --- |
+| a chat answer is relevant at all | [First eval](#1-first-eval) |
+| a chat answer from RAG content is right and grounded | [Datasets](#2-datasets-build-them-in-steps) and [Judges](#3-judges) |
+| whether bad answers are a retrieval or a model problem | [Retrieval](#4-retrieval) |
+| a generative feature with no right answer | [Generative features](#5-generative-features) |
+| the agent calls the right tools | [Tool calls](#6-tool-call-accuracy) |
+| the agent really did the thing it said it did | [End state](#7-end-state-when-agents-act) |
+| results that vary from run to run | [Repeats](#8-repeat-runs) |
+| whether a judge can be trusted | [Calibration](#9-calibration) |
+
+### 1. First eval
+
+[`ReturnPolicyEvalTests.cs`](tests/CarvedRock.EvalTests/ReturnPolicyEvalTests.cs) is deliberately
+commented out. It is the smallest complete eval: ask the agent a question, assert it called
+`search_knowledge` (deterministic), then score the answer with `RelevanceEvaluator` (model judge).
+Everything after this is that pattern made reusable.
+
+### 2. Datasets: build them in steps
+
+Eval cases live in versioned JSON in [`Datasets/`](tests/CarvedRock.EvalTests/Datasets). Old versions stay
+beside the new one, each with a `changelog`; the C# row type is
+[`Utils/EvalDataset.cs`](tests/CarvedRock.EvalTests/Utils/EvalDataset.cs).
+
+| Version | Adds |
+| --- | --- |
+| `customer-v1` | 20 candidates: expected/forbidden facts, required tools, relevance judge. Prompts to generate and review it: [docs/dataset-prompts.md](docs/dataset-prompts.md) |
+| `v2` | `expectedDocuments` (feeds retrieval evals) |
+| `v3` / `v4` | groundedness judge / `referenceAnswer` for the completeness judge |
+| `v5` | `expectedToolCalls`, `forbiddenTools` |
+| `v6` | `expectedState` (end state) and `history` (mid-conversation cases) |
+
+Two habits that keep this affordable:
+
+* **Shape tests first.** [`DatasetShapeTests`](tests/CarvedRock.EvalTests/DatasetShapeTests.cs) (and
+  the `*ShapeTests` beside it) are free, need no app or model, and run in the normal test run. They catch
+  a malformed case before a paid run does.
+* **Don't repeat what you don't need to.** Cheap deterministic checks run first, a judge runs only on the
+  cases that list it, stateless cases run in parallel, and each new dataset version only adds fields
+  rather than replacing earlier ones.
+
+[`CustomerDatasetEvalTests`](tests/CarvedRock.EvalTests/CustomerDatasetEvalTests.cs) runs every case: tools,
+facts, then judges.
+
+### 3. Judges
+
+The built-in [Microsoft.Extensions.AI.Evaluation.Quality](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries)
+evaluators used here (the library has more, including safety):
+
+* **Relevance**: does the answer address the question?
+* **Groundedness**: is the answer supported by what the agent actually retrieved in that run?
+* **Completeness**: does the answer contain what a reference answer contains?
+
+[`Utils/EvalFixture.cs`](tests/CarvedRock.EvalTests/Utils/EvalFixture.cs) is where it comes together: the
+judge-name to evaluator and minimum-score map, the judge's chat client, and `ReportingFor(...)`, which
+creates the `ReportingConfiguration` (results and the HTML report). Groundedness context comes from
+[`Utils/RetrievedContext.cs`](tests/CarvedRock.EvalTests/Utils/RetrievedContext.cs): the chunks the agent
+really saw, not a fresh search.
+
+### 4. Retrieval
+
+[`RetrievalEvalTests`](tests/CarvedRock.EvalTests/RetrievalEvalTests.cs) calls `GET /knowledge/search` directly
+(no agent, no judge, embeddings only) and scores **hit@k** and **MRR** against `expectedDocuments`, with
+floors for the whole dataset. Scoring is in
+[`Utils/RetrievalScoring.cs`](tests/CarvedRock.EvalTests/Utils/RetrievalScoring.cs). Run it first when an
+answer is wrong: it says whether to fix retrieval or the prompt.
+
+### 5. Generative features
+
+`POST /agent/describe` has no tools, no retrieval and no single right answer.
+[`DescribeEvalTests`](tests/CarvedRock.EvalTests/DescribeEvalTests.cs) checks it with a **custom evaluator**,
+[`DescribeRulesEvaluator`](tests/CarvedRock.EvalTests/Utils/DescribeRulesEvaluator.cs): rules a program can
+check are code; the one that needs meaning (factual tone) uses an LLM judge with our own prompt.
+Groundedness against the supplied key features catches invented claims. Because an evaluator is code,
+[`DescribeRulesEvaluatorTests`](tests/CarvedRock.EvalTests/DescribeRulesEvaluatorTests.cs) tests it with a fake
+chat client (free). Dataset: `describe-v1.json`.
+
+### 6. Tool call accuracy
+
+`customer-v5` cases list `expectedToolCalls` (with loose argument hints) and `forbiddenTools`.
+[`Utils/ToolCallScoring.cs`](tests/CarvedRock.EvalTests/Utils/ToolCallScoring.cs) compares them
+deterministically (unit tested in `ToolCallScoringTests`); the built-in tool-call evaluator is advisory
+only. [`Utils/AgentRunMessages.cs`](tests/CarvedRock.EvalTests/Utils/AgentRunMessages.cs) rebuilds the
+messages that evaluator expects from the `/agent/run` result.
+
+### 7. End state when agents act
+
+For "add to my cart" or "cancel my order", the reply text is the wrong thing to judge: a model can say
+"Done!" and have done nothing. `expectedState` in `customer-v6` is checked against the real cart and order
+status by [`Utils/EndStateScoring.cs`](tests/CarvedRock.EvalTests/Utils/EndStateScoring.cs). The confirm
+pattern (nothing changes until the user agrees) takes two turns, so
+[`ConversationEvalTests`](tests/CarvedRock.EvalTests/ConversationEvalTests.cs) plays them live through
+[`Utils/ConversationRunner.cs`](tests/CarvedRock.EvalTests/Utils/ConversationRunner.cs), checking state
+after each turn (`conversation-v1.json`).
+
+### 8. Repeat runs
+
+The same case can pass, then fail. [`RepeatedRunEvalTests`](tests/CarvedRock.EvalTests/RepeatedRunEvalTests.cs)
+runs a case N times (default 5, needs 4) and judges the **pass count**, so normal variance is tolerated, a
+real regression fails, and flakiness is reported rather than hidden. This is not TUnit `[Retry]`, which
+keeps only the passing attempt. Set `EVAL_REPEATS` to change N; scoring is in
+[`Utils/RepeatScoring.cs`](tests/CarvedRock.EvalTests/Utils/RepeatScoring.cs).
+
+### 9. Calibration
+
+A judge's score is only useful if it agrees with a human.
+[`JudgeCalibrationTests`](tests/CarvedRock.EvalTests/JudgeCalibrationTests.cs) scores frozen, hand-scored
+answers (`Datasets/judge-calibration.json`) with each judge and judge model, checks agreement and
+run-to-run variance, and prints a per-model summary (cost included). Run it with `./judge-calibration.ps1`
+whenever you change the judge model, the library version or a threshold.
+
+## Application features
+
+AI features are marked **AI**.
+
+* Product listings, cart, orders (place, view, cancel by customer; ship by admin), admin product CRUD,
+  email confirmations (Aspire `Email Inbox`). Login is the public Duende demo IdentityServer:
+  `alice`/`alice` (customer), `bob`/`bob` (admin).
+* **AI chat** on the listing page (`POST /agent`, or `POST /agent/run` for JSON with tool calls and usage).
+  It recommends products and adds to the cart, answers policy and gear questions from the
+  knowledge base, and for signed-in users looks up, cancels and reorders orders and clears the cart
+  (destructive tools take `confirm`, so it must ask first). Admins start with `/admin` to delete
+  products or change prices.
+* **AI knowledge base (RAG):** 12 deliberately imperfect help documents in `CarvedRock.Domain/Knowledge`
+  (one archived policy contradicts the current one; some topics are missing on purpose), chunked,
+  embedded and stored with pgvector. `GET /knowledge/search`.
+* **AI Generate description** (admin product forms, `POST /agent/describe`): structured output, checked
+  against the product rules and never trimmed.
+* **MCP server** exposing the product, cart, order and knowledge tools the agent uses.
+* Prompts are versioned in `PromptCatalog` (customer, admin, describe) so results tie to the prompt that
+  produced them.
+* Optional adversarial content (prompt injection in a product and a help document) is off by default
+  (`Parameters:includeAdversarialContent`); covered in a later module.
+
+## Test setup
+
+| Project | What it covers |
+| --- | --- |
+| `CarvedRock.UnitTests` | Logic, validation, prompt catalog, knowledge chunker. No app needed. |
+| `CarvedRock.ApiTests` | API through `WebApplicationFactory`, with a real Postgres via Testcontainers. |
+| `CarvedRock.AppTests` | Whole system through Aspire: Playwright UI tests, chat, MCP, mail. Some need the OpenAI key. |
+| `CarvedRock.EvalTests` | Everything in [Testing the AI features](#testing-the-ai-features). Evals are tagged `Evals` or `Calibration`. |
+
+The projects are separate because top-level statements make `Program` ambiguous across several
+`WebApplicationFactory<Program>` targets. Tests use [TUnit](https://tunit.dev/).
+
+[`test-with-coverage.ps1`](test-with-coverage.ps1) is the one entry point: it runs `dotnet test` with the
+`Evals` and `Calibration` tags excluded (`-IncludeEvals` includes `Evals`; `-OnlyCategory <tag>` runs one),
+collects coverage, builds the reports and, with evals, the AI evaluation report. Details for agents and
+contributors, including gotchas, are in [AGENTS.md](AGENTS.md).
+
+## Additional tests to create
+
+Left out on purpose as exercises (use Playwright `codegen` for the UI ones):
+
+* **Unit:** field length validations, invalid `ImgUrl`, negative price.
+* **API:** clear cart (with and without contents); `NOT FOUND` for get, update and delete with an invalid id;
+  a validation error not tied to a field (or remove the uncovered code in `ValidationExceptionHandler`); a bad
+  order request.
+* **App:** promotion page link, `Bad News` error page, admin product create/update/delete with and without
+  validation errors, `alice` cannot see or open `/admin`, chat as `bob` with `/admin set price of desert trekker to 104.21`, logout page.
