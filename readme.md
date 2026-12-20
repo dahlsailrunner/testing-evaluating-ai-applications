@@ -34,16 +34,16 @@ Everything here is in `tests/CarvedRock.EvalTests`. The evals call the **real ru
 (`POST /agent/run`), so prompt, tools and retrieval are all under test. Pick the row that matches what
 you're trying to do:
 
-| I want to test... | Start at |
-| --- | --- |
-| a chat answer is relevant at all | [First eval](#1-first-eval) |
-| a chat answer from RAG content is right and grounded | [Datasets](#2-datasets-build-them-in-steps) and [Judges](#3-judges) |
-| whether bad answers are a retrieval or a model problem | [Retrieval](#4-retrieval) |
-| a generative feature with no right answer | [Generative features](#5-generative-features) |
-| the agent calls the right tools | [Tool calls](#6-tool-call-accuracy) |
-| the agent really did the thing it said it did | [End state](#7-end-state-when-agents-act) |
-| results that vary from run to run | [Repeats](#8-repeat-runs) |
-| whether a judge can be trusted | [Calibration](#9-calibration) |
+| I want to test... | Start at | Levers when it fails |
+| --- | --- | --- |
+| a chat answer is relevant at all | [First eval](#1-first-eval) | prompt change |
+| a chat answer from RAG content is right and grounded | [Datasets](#2-datasets-build-them-in-steps) and [Judges](#3-judges) | prompt change ("answer only from the documents"), knowledge content, chunking |
+| whether bad answers are a retrieval or a model problem | [Retrieval](#4-retrieval) | chunking or knowledge content (retrieval); prompt (model) |
+| a generative feature with no right answer | [Generative features](#5-generative-features) | prompt version (`describe-2`), output rules |
+| the agent calls the right tools | [Tool calls](#6-tool-call-accuracy) | tool names and descriptions, tool-choice block in the prompt |
+| the agent really did the thing it said it did | [End state](#7-end-state-when-agents-act) | tool design (`confirm` parameter), confirm flow in the prompt |
+| results that vary from run to run | [Repeats](#8-repeat-runs) | tighter prompt, simpler tool contracts, model choice |
+| whether a judge can be trusted | [Calibration](#9-calibration) | judge model, judge threshold, more hand-scored answers |
 
 ### 1. First eval
 
