@@ -70,7 +70,7 @@ public class RepeatedRunEvalTests(EvalFixture fixture)
         var report = RepeatScoring.Describe(verdict, attempts);
 
         // Printed even when it passes, so a case at 4/5 shows up as flaky.
-        TestContext.Current!.OutputWriter.WriteLine(report);
+        TestContext.Current!.OutputWriter.WriteLine(OutputBanner.Wrap(report));
 
         await Assert.That(verdict.Passed).IsTrue().Because(report);
     }

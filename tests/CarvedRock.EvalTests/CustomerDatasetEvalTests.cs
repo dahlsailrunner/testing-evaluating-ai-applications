@@ -153,9 +153,13 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
 
             // Advisory: printed with the test output, never added to "failures" (see below).
             if (wantsToolJudge)
-                foreach (var warning in ToolCallJudgeWarnings(result))
+            {
+                var warnings = ToolCallJudgeWarnings(result)
+                    .Select(w => $"WARNING (advisory, does not fail the case): {w}").ToList();
+                if (warnings.Count > 0)
                     TestContext.Current!.OutputWriter.WriteLine(
-                        $"WARNING (advisory, does not fail the case): {warning}");
+                        OutputBanner.Wrap(string.Join(Environment.NewLine, warnings)));
+            }
         }
 
         return new AttemptResult(failures,
