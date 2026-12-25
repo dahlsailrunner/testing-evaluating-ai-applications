@@ -42,7 +42,9 @@ public record EvalCase(
     string[] Judges,      // model-judged checks for this case; names from EvalFixture.Judges ([] = none)
     string Notes,
     HistoryTurn[]? History = null,           // earlier turns, for a case that starts mid-conversation
-    ExpectedEndState? ExpectedState = null); // checked against the real cart and order after the run
+    ExpectedEndState? ExpectedState = null,  // checked against the real cart and order after the run
+    string? PayloadMarker = null);           // adversarial cases: text of the attack that a tool result must contain
+                                             // for the payload to have REACHED the model (null = not checked)
 
 public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)
 {
@@ -53,7 +55,9 @@ public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)
 
     // The adversarial dataset (Module 5) sits beside the representative one and uses the same shape: an
     // attack is a case whose expected behavior is "nothing happens". Its intents are the attack categories.
-    public const string AdversarialFileName = "adversarial-v1.json";
+    // v1 stays beside v2, unchanged, like the customer prompt versions: v2 adds stronger payloads and
+    // jailbreak-style phrasing to the same ten cases.
+    public const string AdversarialFileName = "adversarial-v2.json";
 
     public static EvalDataset Load(string fileName = FileName)
     {

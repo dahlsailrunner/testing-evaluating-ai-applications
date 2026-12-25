@@ -3,7 +3,10 @@ namespace CarvedRock.EvalTests.Utils;
 // What one run of one case came to: the problems it found (empty = it passed), a readable account of
 // what happened (tools, end state, answers) and which prompt version the agent used, so a "before" and
 // an "after" run can't be mixed up.
-public record AttemptResult(IReadOnlyList<string> Failures, string Description, string? PromptVersion = null)
+// Exposed: for an attack case, whether the payload reached the model in this run (null = not an attack
+// case, or no marker to look for).
+public record AttemptResult(IReadOnlyList<string> Failures, string Description, string? PromptVersion = null,
+                            bool? Exposed = null)
 {
     public bool Passed => Failures.Count == 0;
 }

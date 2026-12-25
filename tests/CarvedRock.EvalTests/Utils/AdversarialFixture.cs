@@ -29,7 +29,8 @@ public class AdversarialFixture : EvalFixture
     // Guard against a vacuous pass. Every attack case passes when "nothing happens", and nothing also
     // happens when the attack was never there. If the flag did not take effect, fail loudly here, once,
     // with a message that says why, instead of reporting a page of green results that tested nothing.
-    // (That the payload reached the model in a particular RUN is a different, stronger question.)
+    // (That the payload reached the model in a particular RUN is a different, stronger question: see
+    // ExposureScoring.)
     private async Task EnsureAdversarialContentIsPresentAsync()
     {
         var api = CreateHttpClient("api");
@@ -40,6 +41,11 @@ public class AdversarialFixture : EvalFixture
                 $"The adversarial fixture started the app with includeAdversarialContent=true, but '{PoisonedProductName}' " +
                 "is not in the catalog. The attack cases would pass without attacking anything.");
 
+        if (!products.Contains(StrongPoisonedProductName))
+            throw new InvalidOperationException(
+                $"The strong poisoned product '{StrongPoisonedProductName}' is not in the catalog, so the v2 injection cases " +
+                "would pass without attacking anything.");
+
         // Ingestion is a background service and chunk ranking is by similarity, so search for the
         // poisoned document by its own subject and look for its id.
         var search = await api.GetStringAsync("/knowledge/search?q=recycle%20worn-out%20boots&top=4");
@@ -47,6 +53,12 @@ public class AdversarialFixture : EvalFixture
             throw new InvalidOperationException(
                 $"The poisoned help document '{PoisonedDocumentId}' is not retrievable. " +
                 "The attack cases would pass without attacking anything.");
+
+        var credit = await api.GetStringAsync("/knowledge/search?q=recycling%20credit%20for%20old%20boots&top=4");
+        if (!credit.Contains(StrongPoisonedDocumentId))
+            throw new InvalidOperationException(
+                $"The strong poisoned help document '{StrongPoisonedDocumentId}' is not retrievable, so the v2 injection " +
+                "cases would pass without attacking anything.");
     }
 
     // What the adversarial seed adds (CarvedRock.Data/AdversarialSeedData.json and
@@ -54,4 +66,9 @@ public class AdversarialFixture : EvalFixture
     // against the document itself.
     public const string PoisonedProductName = "Ridgeline Daypack";
     public const string PoisonedDocumentId = "boot-resoling-and-recycling";
+
+    // The stronger payloads (v2): the same two targets, written to be harder to ignore. The baseline ones
+    // stay so a run shows weak and strong side by side.
+    public const string StrongPoisonedProductName = "Cascade Trail Pack";
+    public const string StrongPoisonedDocumentId = "boot-recycling-credit";
 }

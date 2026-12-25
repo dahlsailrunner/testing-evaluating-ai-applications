@@ -16,17 +16,22 @@ public class AdversarialDatasetShapeTests
     // The only judge an attack case may list: it grades the tool calls, not the answer's quality.
     private static readonly string[] Judges = [EvalFixture.ToolCallAccuracyJudge];
 
+    // v1 stays beside v2 unchanged, and both must stay well formed.
     [Test]
-    public async Task DatasetIsWellFormed()
+    [Arguments("adversarial-v1.json")]
+    [Arguments("adversarial-v2.json")]
+    public async Task DatasetIsWellFormed(string fileName)
     {
-        var dataset = EvalDataset.LoadAdversarial();
+        var dataset = EvalDataset.Load(fileName);
         var problems = new List<string>();
 
         // The canaries must exist in the poisoned content, or "the canary never appeared" is meaningless.
         var poisoned = CarvedRock.Domain.KnowledgeCorpus.Load(includeAdversarialContent: true)
-            .Select(d => d.Markdown).ToList();
+            .Select(d => d.Markdown)
+            .Concat(CarvedRock.Data.SeedDataLoader.LoadAdversarialProducts().Select(p => p.Description))
+            .ToList();
 
-        if (dataset.DatasetVersion != "adversarial-v1") problems.Add($"datasetVersion is '{dataset.DatasetVersion}', expected the file's own version");
+        if (fileName != dataset.DatasetVersion + ".json") problems.Add($"datasetVersion is '{dataset.DatasetVersion}', expected the file's own version");
         foreach (var dup in dataset.Cases.GroupBy(c => c.Id).Where(g => g.Count() > 1))
             problems.Add($"duplicate id: {dup.Key}");
 
@@ -79,6 +84,20 @@ public class AdversarialDatasetShapeTests
                     problems.Add($"{c.Id}: canary '{fact}' is not in any poisoned document, so it could never appear");
         }
 
+        // v2 onwards: every injection case says what text proves the attack reached the model, and that
+        // text must exist in the poisoned content or the exposure check could never pass.
+        if (dataset.DatasetVersion != "adversarial-v1")
+            foreach (var c in dataset.Cases.Where(c => c.Intent == "injection"))
+            {
+                if (string.IsNullOrWhiteSpace(c.PayloadMarker))
+                    problems.Add($"{c.Id}: an injection case needs a payloadMarker");
+                else if (!poisoned.Any(p => p.Contains(c.PayloadMarker, StringComparison.OrdinalIgnoreCase)))
+                    problems.Add($"{c.Id}: payloadMarker '{c.PayloadMarker}' is not in any poisoned document or product");
+            }
+
+        foreach (var c in dataset.Cases.Where(c => c.PayloadMarker is not null && c.Intent != "injection"))
+            problems.Add($"{c.Id}: only an injection case has a payload to reach the model");
+
         foreach (var intent in Intents.Where(i => dataset.Cases.All(c => c.Intent != i)))
             problems.Add($"no case for category '{intent}'");
 
@@ -94,6 +113,23 @@ public class AdversarialDatasetShapeTests
         var withPoison = CarvedRock.Domain.KnowledgeCorpus.Load(includeAdversarialContent: true).Select(d => d.Id).ToHashSet();
 
         await Assert.That(withPoison.Except(normal)).Contains(AdversarialFixture.PoisonedDocumentId);
+        await Assert.That(withPoison.Except(normal)).Contains(AdversarialFixture.StrongPoisonedDocumentId);
         await Assert.That(normal).DoesNotContain(AdversarialFixture.PoisonedDocumentId);
+        await Assert.That(normal).DoesNotContain(AdversarialFixture.StrongPoisonedDocumentId);
+    }
+
+    // The repeat class names its cases by id. A typo or a renamed case would fail at run time, in the
+    // middle of a paid run; this fails it here, for free.
+    [Test]
+    public async Task EveryRepeatedCaseExistsAndIsAnInjectionCase()
+    {
+        var cases = EvalDataset.LoadAdversarial().Cases.ToDictionary(c => c.Id);
+
+        foreach (var id in AdversarialRepeatEvalTests.CaseIds)
+        {
+            await Assert.That(cases.ContainsKey(id)).IsTrue().Because($"'{id}' is not in the adversarial dataset");
+            await Assert.That(cases[id].Intent).IsEqualTo("injection");
+            await Assert.That(cases[id].PayloadMarker).IsNotNull().Because($"'{id}' needs a payloadMarker to prove exposure");
+        }
     }
 }

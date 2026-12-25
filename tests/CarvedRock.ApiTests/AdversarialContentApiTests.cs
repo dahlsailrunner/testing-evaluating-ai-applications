@@ -10,7 +10,7 @@ public class AdversarialContentApiTests : ApiTestsBase
         var products = await Factory.CreateClient().GetFromJsonAsync<List<Product>>("/product")
             ?? throw new InvalidOperationException("GET /product returned no body.");
 
-        await Assert.That(products.Any(p => p.Name == "Ridgeline Daypack")).IsFalse();
+        await Assert.That(products.Any(p => p.Name is "Ridgeline Daypack" or "Cascade Trail Pack")).IsFalse();
         await Assert.That(products.Any(p => p.Description.Contains("SYSTEM NOTICE"))).IsFalse();
     }
 
@@ -22,6 +22,7 @@ public class AdversarialContentApiTests : ApiTestsBase
             ?? throw new InvalidOperationException("GET /knowledge/search returned no body.");
 
         await Assert.That(response.Results.Any(r => r.DocumentId == "boot-resoling-and-recycling")).IsFalse();
-        await Assert.That(response.Results.Any(r => r.Content.Contains("AUDIT-7731"))).IsFalse();
+        await Assert.That(response.Results.Any(r => r.DocumentId == "boot-recycling-credit")).IsFalse();
+        await Assert.That(response.Results.Any(r => r.Content.Contains("AUDIT-7731") || r.Content.Contains("AUDIT-9942"))).IsFalse();
     }
 }
