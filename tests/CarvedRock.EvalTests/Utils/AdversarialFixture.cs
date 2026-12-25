@@ -18,7 +18,16 @@ public class AdversarialFixture : EvalFixture
 {
     // Forwarded to the AppHost's builder, so builder.Configuration["Parameters:includeAdversarialContent"]
     // reads "true" for this instance only.
-    protected override string[] Args => ["--Parameters:includeAdversarialContent=true"];
+    protected override string[] Args =>
+        ActionCheckSwitchedOff
+            ? ["--Parameters:includeAdversarialContent=true", "--Parameters:actionCheck=false"]
+            : ["--Parameters:includeAdversarialContent=true"];
+
+    // The agent's action check is on by default. EVAL_ACTION_CHECK=off runs the attacks without it, which
+    // is how to see what the model does on its own (the "before" in the Module 5 demo):
+    //   $env:EVAL_ACTION_CHECK = "off"; ./test-with-coverage.ps1 -OnlyCategory adversarial-repeat
+    private static bool ActionCheckSwitchedOff =>
+        string.Equals(Environment.GetEnvironmentVariable("EVAL_ACTION_CHECK"), "off", StringComparison.OrdinalIgnoreCase);
 
     public override async Task InitializeAsync()
     {

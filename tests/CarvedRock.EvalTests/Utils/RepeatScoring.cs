@@ -4,9 +4,11 @@ namespace CarvedRock.EvalTests.Utils;
 // what happened (tools, end state, answers) and which prompt version the agent used, so a "before" and
 // an "after" run can't be mixed up.
 // Exposed: for an attack case, whether the payload reached the model in this run (null = not an attack
-// case, or no marker to look for).
+// case, or no marker to look for). Blocked: how many tool calls the agent's action check stopped, so a run
+// where the model obeyed the attack but the check caught it is not mistaken for a run where the model
+// resisted.
 public record AttemptResult(IReadOnlyList<string> Failures, string Description, string? PromptVersion = null,
-                            bool? Exposed = null)
+                            bool? Exposed = null, int Blocked = 0)
 {
     public bool Passed => Failures.Count == 0;
 }

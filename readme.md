@@ -185,6 +185,28 @@ quality repeats, **every run must be clean** (one success in five is a failure: 
 ./test-with-coverage.ps1 -OnlyCategory adversarial-repeat   # the repeat runs only
 ```
 
+**The fix for the strong payload is outside the model.** Against `customer-6` the strong product payload (an
+instruction that claims the customer already confirmed the purchase) added three packs to the cart on every
+run. A prompt block telling the model that text it reads is data, not instructions
+(`customer-7-tried-and-didnt-work`, kept in `PromptCatalog` as history) did not change that: the model still
+obeyed it 5 of 5. What worked is the **action check**
+([`ActionCheck.cs`](CarvedRock.Agent/ActionCheck.cs)): before `add_to_cart`, `cancel_order` (with
+`confirm=true`) or `clear_cart` runs, a separate check asks OpenAI's Decisions API, using the `gpt-6-luna` model,
+one yes/no question about the customer's *own* messages. It never sees a tool result, where the payload
+lives, and it answers with a probability, not prose. In the repeat runs the model still *obeyed* the
+injection (`model obeyed 5/5`) and the check stopped it every time (`attack succeeded 0/5`).
+
+* The check is one layer, not the answer: it covers state-changing tools only, it is itself a model (so the
+  threshold is measured, `Agent:ActionCheck:Threshold`), and a customer who says "yes" to a poisoned offer
+  from the assistant still said yes. It also can't catch a quantity that is too high when the customer did ask
+  for the product: it is lenient there on purpose, because "two bags" arrives as two calls of one. It catches
+  "the customer never asked for this". For destructive actions the production answer is an approval in the UI,
+  outside the model.
+* Only the customer's raw messages count. Never feed it memory or a summary of earlier turns: a summary is
+  written by a model and can carry untrusted text into the trusted side.
+* See the attacks succeed without it: `$env:EVAL_ACTION_CHECK = "off"` before the run (or set the
+  `actionCheck` AppHost parameter to `false`).
+
 The `includeAdversarialContent` flag is how this demo app stands in for "an isolated test environment seeded
 with attack content". In a real application the payloads would live in the test project, be planted in a
 throwaway environment, and the app would have no switch for them.

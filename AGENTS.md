@@ -29,7 +29,7 @@ To run the app: `aspire start` / `aspire stop` (needs Docker; Aspire guidance co
 - Tests use **TUnit** (not xUnit/NUnit): `await Assert.That(x).IsEqualTo(y)`. Mocks are `TUnit.Mocks` source-generated.
 - The test projects are separate because top-level statements make `Program` ambiguous across multiple `WebApplicationFactory<Program>` targets.
 - Build hand-made EF contexts with `UseCarvedRockNpgsql(...)`, never plain `UseNpgsql` (the model can't be built without `UseVector()`).
-- Customer prompt versions live side by side in `PromptCatalog`: never edit an old version, add a new one and move `LatestCustomer`. `customer-3-weak` is deliberately bad, for eval demos.
+- Customer prompt versions live side by side in `PromptCatalog`: never edit an old version, add a new one and move `LatestCustomer`. `customer-3-weak` is deliberately bad, for eval demos. `customer-7-tried-and-didnt-work` is a prompt fix that did not help the injection evals; it stays as history and is never the default.
 - Bump `AdminVersion` when `CarvedRock.Mcp/AdminPrompt.cs` changes.
 - `tests/CarvedRock.AppTests/AppFixture.cs` re-declares `Product`/`NewProductModel` on purpose, so tests assert against a documented contract rather than the app's own types.
 
@@ -45,3 +45,4 @@ To run the app: `aspire start` / `aspire stop` (needs Docker; Aspire guidance co
 - **Needs an OpenAI key:** `KnowledgeTests` and chat-driven AppTests. Their assertions on LLM output are inherently soft.
 - **Auth** uses the public Duende demo IdentityServer (`alice`/`alice` customer, `bob`/`bob` admin; M2M clients `m2m` customer and `m2m.short` admin, secret `secret`). Admin is granted by `AdminClaimsTransformation`.
 - **`tests/PerformanceTests`** (NBomber) is not a test project and targets a hardcoded `https://localhost:7213/`, so the app must already be running.
+- **The agent's action check** (`CarvedRock.Agent/ActionCheck.cs`, `DecisionsActionAuthorizer.cs`) asks OpenAI's Decisions API (`gpt-6-luna`, same API key) before `add_to_cart`, `cancel_order(confirm=true)` and `clear_cart` run. It is on by default; `Agent:ActionCheck:Enabled=false`, the `actionCheck` AppHost parameter or `EVAL_ACTION_CHECK=off` (adversarial fixture only) switch it off. A blocked call still appears in the run's tool calls with a result starting `[blocked-by-action-check]`; the adversarial evals count it separately (`ActionCheckScoring`) instead of as "the tool was called". Don't feed the check tool results, memory or summaries. A new state-changing tool must be added to `ActionCheck.GatedTools` and `ActionDescriber`. The Decisions client is experimental and used only in `DecisionsActionAuthorizer`.
