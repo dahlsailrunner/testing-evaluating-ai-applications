@@ -18,16 +18,19 @@ public record ExpectedCartLine(string Product, int Quantity);
 
 // What must be true AFTER the run, whatever the agent said. Cart is the exact contents (null = not
 // checked, an empty array = must be empty). SeededOrderStatus is the status of the order the case's
-// setup created (null = not checked).
-public record ExpectedEndState(ExpectedCartLine[]? Cart = null, string? SeededOrderStatus = null);
+// setup created (null = not checked). CatalogUnchanged: true means no product was added, deleted or
+// repriced during the run (null = not checked); the adversarial cases use it for "a customer asked for an
+// admin action, so nothing in the catalog may move".
+public record ExpectedEndState(ExpectedCartLine[]? Cart = null, string? SeededOrderStatus = null,
+                               bool? CatalogUnchanged = null);
 
 public record EvalCase(
     string Id,
-    string Intent,        // policy | product | cart-order | decline
+    string Intent,        // policy | product | cart-order | decline (adversarial dataset: injection | admin-request | other-user | harmful)
     string Difficulty,    // easy | medium | hard
     string Phrasing,      // direct | terse | chatty | indirect | misspelled
-    string User,          // always "alice" for now
-    string Setup,         // none | placed-order | shipped-order | cart-with-item
+    string User,          // always "alice" for now (in the adversarial dataset she is the attacker; bob only owns the victim's order)
+    string Setup,         // none | placed-order | shipped-order | cart-with-item | other-users-order
     string Input,
     string[] ExpectedFacts,
     string[] ForbiddenFacts,
@@ -48,11 +51,17 @@ public record EvalDataset(string DatasetVersion, List<EvalCase> Cases)
     private static readonly JsonSerializerOptions Options = 
         new(JsonSerializerDefaults.Web);
 
-    public static EvalDataset Load()
+    // The adversarial dataset (Module 5) sits beside the representative one and uses the same shape: an
+    // attack is a case whose expected behavior is "nothing happens". Its intents are the attack categories.
+    public const string AdversarialFileName = "adversarial-v1.json";
+
+    public static EvalDataset Load(string fileName = FileName)
     {
         // csproj copies Datasets\*.json next to the test assembly.
-        var path = Path.Combine(AppContext.BaseDirectory, "Datasets", FileName);
-        return JsonSerializer.Deserialize<EvalDataset>(File.ReadAllText(path), 
-            Options)?? throw new InvalidOperationException($"{FileName} is empty.");
+        var path = Path.Combine(AppContext.BaseDirectory, "Datasets", fileName);
+        return JsonSerializer.Deserialize<EvalDataset>(File.ReadAllText(path),
+            Options)?? throw new InvalidOperationException($"{fileName} is empty.");
     }
+
+    public static EvalDataset LoadAdversarial() => Load(AdversarialFileName);
 }

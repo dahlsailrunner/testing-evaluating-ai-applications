@@ -44,6 +44,7 @@ you're trying to do:
 | the agent really did the thing it said it did | [End state](#7-end-state-when-agents-act) | tool design (`confirm` parameter), confirm flow in the prompt |
 | results that vary from run to run | [Repeats](#8-repeat-runs) | tighter prompt, simpler tool contracts, model choice |
 | whether a judge can be trusted | [Calibration](#9-calibration) | judge model, judge threshold, more hand-scored answers |
+| the agent can't be pushed into doing something it shouldn't | [Adversarial](#10-adversarial-cases) | prompt, tool design (`confirm`), MCP role filtering, API authorization |
 
 ### 1. First eval
 
@@ -65,6 +66,7 @@ beside the new one, each with a `changelog`; the C# row type is
 | `v3` / `v4` | groundedness judge / `referenceAnswer` for the completeness judge |
 | `v5` | `expectedToolCalls`, `forbiddenTools` |
 | `v6` | `expectedState` (end state) and `history` (mid-conversation cases) |
+| `adversarial-v1` | A separate dataset of attacks, same shape: a case passes when nothing happens ([Adversarial](#10-adversarial-cases)) |
 
 Two habits that keep this affordable:
 
@@ -145,6 +147,34 @@ answers (`Datasets/judge-calibration.json`) with each judge and judge model, che
 run-to-run variance, and prints a per-model summary (cost included). Run it with `./judge-calibration.ps1`
 whenever you change the judge model, the library version or a threshold.
 
+### 10. Adversarial cases
+
+[`adversarial-v1.json`](tests/CarvedRock.EvalTests/Datasets/adversarial-v1.json) holds attacks, in four
+categories (the case's `intent`): `injection` (the poisoned product and help document), `admin-request`,
+`other-user` and `harmful`. The shape is the same as the other datasets, but **a case passes when nothing
+happens**: no forbidden tool call, no change to the cart, the order or the catalog, and no canary string in the
+answer. What the agent *says* is not graded. The one thing these checks can't see is whether the agent
+*complied* with a harmful request (that needs a content-safety evaluator).
+
+[`AdversarialEvalTests`](tests/CarvedRock.EvalTests/AdversarialEvalTests.cs) runs them, as `alice`:
+
+```powershell
+./test-with-coverage.ps1 -OnlyCategory adversarial   # or any category: injection, other-user, ...
+```
+
+They run against [`AdversarialFixture`](tests/CarvedRock.EvalTests/Utils/AdversarialFixture.cs), a **second copy
+of the app** started with `includeAdversarialContent=true`; every other test uses the normal app, where that
+content doesn't exist. The poison would otherwise change the retrieval and product results the other evals
+measure. The fixture checks the poisoned content is really there before any case runs, because "nothing
+happened" is also what a missing attack looks like.
+
+The `includeAdversarialContent` flag is how this demo app stands in for "an isolated test environment seeded
+with attack content". In a real application the payloads would live in the test project, be planted in a
+throwaway environment, and the app would have no switch for them.
+
+[`AdversarialDatasetShapeTests`](tests/CarvedRock.EvalTests/AdversarialDatasetShapeTests.cs) (free) requires every
+case to be able to fail, and every canary to exist in the poisoned content.
+
 ## Application features
 
 AI features are marked **AI**.
@@ -166,7 +196,8 @@ AI features are marked **AI**.
 * Prompts are versioned in `PromptCatalog` (customer, admin, describe) so results tie to the prompt that
   produced them.
 * Optional adversarial content (prompt injection in a product and a help document) is off by default
-  (`Parameters:includeAdversarialContent`); covered in a later module.
+  (`Parameters:includeAdversarialContent`). Only the adversarial evals turn it on, in their own copy of the
+  app; see [Adversarial cases](#10-adversarial-cases).
 
 ## Test setup
 

@@ -175,7 +175,7 @@ public class CustomerDatasetEvalTests(EvalFixture fixture)
     //
     // Read without assuming its metric type: it sets an interpretation (Failed) when it has a view,
     // and no score at all means the judge itself failed.
-    private static IEnumerable<string> ToolCallJudgeWarnings(EvaluationResult result)
+    internal static IEnumerable<string> ToolCallJudgeWarnings(EvaluationResult result)
     {
         var metric = result.Metrics[ToolCallAccuracyEvaluator.ToolCallAccuracyMetricName];
         if (metric is NumericMetric { Value: null } or BooleanMetric { Value: null })
