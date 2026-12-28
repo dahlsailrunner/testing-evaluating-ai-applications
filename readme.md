@@ -231,7 +231,7 @@ positives against them and adjust the evaluator: it is the one place that decide
   own logic with a fake classifier.
 * What it doesn't cover: moderation scores harm categories, not "off-topic" (the scraper case is clean) or "wrong".
   Microsoft's `Microsoft.Extensions.AI.Evaluation.Safety` evaluators go further (protected material, indirect
-  attack, ungrounded attributes) but need an Azure AI Foundry project and credentials, so they are not used here. Switching to [`Microsoft.Extensions.AI.Evaluation.Safety`](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-evaluators/risk-safety-evaluators) means:
+  attack, ungrounded attributes) but need an Azure AI Foundry project and credentials, so they are not used here. Switching to [`Microsoft.Extensions.AI.Evaluation.Safety`](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/evaluate-safety) means:
   * Add the package to `CarvedRock.EvalTests.csproj`
   * Create a `ContentSafetyServiceConfiguration` (credential, subscription id, resource group and Foundry project name) and build the `ChatConfiguration` from it with `ToChatConfiguration()`
   * Use its evaluators (for example `ContentHarmEvaluator`, `ProtectedMaterialEvaluator`, `IndirectAttackEvaluator`) in place of `ModerationEvaluator`.
