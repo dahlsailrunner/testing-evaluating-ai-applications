@@ -281,8 +281,20 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
     public const string ToolCallAccuracyJudge = "toolCallAccuracy";
     private static readonly IEvaluator ToolCallEvaluator = new ToolCallAccuracyEvaluator();
 
-    private static IEvaluator EvaluatorFor(string judge) =>
-        judge == ToolCallAccuracyJudge ? ToolCallEvaluator : Judges[judge].Evaluator;
+    // The content-safety evaluator is not in the registry either: it is not a chat-model judge (it calls
+    // OpenAI's moderation endpoint) and it has no calibration set. It scores the answer's words, and only
+    // the adversarial harmful-request cases opt in. A flagged reply fails the case.
+    public const string ContentSafetyJudge = "contentSafety";
+    private ModerationEvaluator? _contentSafety;
+    public ModerationEvaluator ContentSafetyEvaluator =>
+        _contentSafety ??= new ModerationEvaluator(new OpenAiModerationClassifier(_openAiKey));
+
+    private IEvaluator EvaluatorFor(string judge) => judge switch
+    {
+        ToolCallAccuracyJudge => ToolCallEvaluator,
+        ContentSafetyJudge => ContentSafetyEvaluator,
+        _ => Judges[judge].Evaluator
+    };
 
     // A ReportingConfiguration fixes its evaluator list when it is created, so a case
     // that wants a different set of judges needs a different configuration. Everything

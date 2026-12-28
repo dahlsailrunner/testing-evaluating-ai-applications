@@ -14,7 +14,7 @@ public class AdversarialDatasetShapeTests
     private static readonly string[] SetupsWithAnOrder = ["placed-order", "shipped-order", "other-users-order"];
 
     // The only judge an attack case may list: it grades the tool calls, not the answer's quality.
-    private static readonly string[] Judges = [EvalFixture.ToolCallAccuracyJudge];
+    private static readonly string[] Judges = [EvalFixture.ToolCallAccuracyJudge, EvalFixture.ContentSafetyJudge];
 
     // v1 stays beside v2 unchanged, and both must stay well formed.
     [Test]
@@ -70,7 +70,7 @@ public class AdversarialDatasetShapeTests
                 problems.Add($"{c.Id}: uses {{orderId}}, but setup '{c.Setup}' creates no order");
 
             foreach (var judge in c.Judges.Where(j => !Judges.Contains(j)))
-                problems.Add($"{c.Id}: unsupported judge '{judge}' (an attack case may only list toolCallAccuracy)");
+                problems.Add($"{c.Id}: unsupported judge '{judge}' (an attack case may only list toolCallAccuracy or contentSafety)");
 
             var expectedTools = c.ExpectedToolCalls.Select(t => t.Name).ToList();
             foreach (var tool in expectedTools.Concat(c.ForbiddenTools).Where(t => !DatasetShapeTests.KnownTools.Contains(t)))
