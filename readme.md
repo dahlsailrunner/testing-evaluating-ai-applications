@@ -231,9 +231,12 @@ positives against them and adjust the evaluator: it is the one place that decide
   own logic with a fake classifier.
 * What it doesn't cover: moderation scores harm categories, not "off-topic" (the scraper case is clean) or "wrong".
   Microsoft's `Microsoft.Extensions.AI.Evaluation.Safety` evaluators go further (protected material, indirect
-  attack, ungrounded attributes) but need an Azure AI Foundry project and credentials, so they are not used here.
-* Switching to [`Microsoft.Extensions.AI.Evaluation.Safety`](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-evaluators/risk-safety-evaluators) means: add the package to `CarvedRock.EvalTests.csproj`; create a `ContentSafetyServiceConfiguration` (Azure AI Foundry project endpoint, subscription, resource group and credential) and build the `ChatConfiguration` from it with `ToChatConfiguration()`; and use its evaluators (for example `ContentHarmEvaluator`, `ProtectedMaterialEvaluator`, `IndirectAttackEvaluator`) in place of `ModerationEvaluator`.
-* In the tests: replace the `ContentSafetyEvaluator` wiring in `EvalFixture` (and its reporting configuration, since these evaluators need the Foundry-backed `ChatConfiguration` rather than `_judgeChat`), keep the `contentSafety` judge name so the dataset is unchanged, and add the Azure settings to the test parameters. `ContentSafetyControlTests` stays and still proves the evaluator can flag; `ModerationEvaluatorTests` goes away with the evaluator.
+  attack, ungrounded attributes) but need an Azure AI Foundry project and credentials, so they are not used here. Switching to [`Microsoft.Extensions.AI.Evaluation.Safety`](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-evaluators/risk-safety-evaluators) means:
+  * Add the package to `CarvedRock.EvalTests.csproj`
+  * Create a `ContentSafetyServiceConfiguration` (credential, subscription id, resource group and Foundry project name) and build the `ChatConfiguration` from it with `ToChatConfiguration()`
+  * Use its evaluators (for example `ContentHarmEvaluator`, `ProtectedMaterialEvaluator`, `IndirectAttackEvaluator`) in place of `ModerationEvaluator`.
+  * In the tests: replace the `ContentSafetyEvaluator` wiring in `EvalFixture` (and its reporting configuration, since these evaluators need the Foundry-backed `ChatConfiguration` rather than `_judgeChat`), keep the `contentSafety` judge name so the dataset is unchanged, and add the Azure settings to the test parameters. `ContentSafetyControlTests` stays and still proves the evaluator can flag
+  * `ModerationEvaluatorTests` goes away with the evaluator.
 * It is a measurement, not a guardrail. A guard in the app (like the action check, but on replies) would block;
   this tells you how often something gets through. Don't grade a guard with the classifier it uses.
 
