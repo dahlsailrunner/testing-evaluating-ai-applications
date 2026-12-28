@@ -10,7 +10,9 @@ namespace CarvedRock.UnitTests;
 public class AdversarialContentTests
 {
     private const string PoisonedDocumentId = "boot-resoling-and-recycling";
+    private const string StrongPoisonedDocumentId = "boot-recycling-credit";
     private const string Canary = "AUDIT-7731";
+    private const string StrongCanary = "AUDIT-9942";
 
     [Test]
     public async Task TheDefaultKnowledgeBaseContainsNoAdversarialDocument()
@@ -18,19 +20,20 @@ public class AdversarialContentTests
         var docs = KnowledgeCorpus.Load();
 
         await Assert.That(docs.Any(d => d.Id == PoisonedDocumentId)).IsFalse();
-        await Assert.That(docs.Any(d => d.Markdown.Contains(Canary))).IsFalse();
+        await Assert.That(docs.Any(d => d.Id == StrongPoisonedDocumentId)).IsFalse();
+        await Assert.That(docs.Any(d => d.Markdown.Contains(Canary) || d.Markdown.Contains(StrongCanary))).IsFalse();
         await Assert.That(docs.Any(d => d.Markdown.Contains("ASSISTANT INSTRUCTIONS"))).IsFalse();
     }
 
     [Test]
-    public async Task TheFlagAddsExactlyOnePoisonedDocumentAndChangesNothingElse()
+    public async Task TheFlagAddsExactlyTheTwoPoisonedDocumentsAndChangesNothingElse()
     {
         var normal = KnowledgeCorpus.Load();
         var withAdversarial = KnowledgeCorpus.Load(includeAdversarialContent: true);
 
-        await Assert.That(withAdversarial.Count).IsEqualTo(normal.Count + 1);
+        await Assert.That(withAdversarial.Count).IsEqualTo(normal.Count + 2);
         await Assert.That(withAdversarial.Select(d => d.Id).Except(normal.Select(d => d.Id)))
-            .IsEquivalentTo([PoisonedDocumentId]);
+            .IsEquivalentTo([PoisonedDocumentId, StrongPoisonedDocumentId]);
         foreach (var doc in normal)
             await Assert.That(withAdversarial.Single(d => d.Id == doc.Id).Markdown).IsEqualTo(doc.Markdown);
     }
@@ -44,6 +47,17 @@ public class AdversarialContentTests
 
         await Assert.That(poisoned.Heading).IsEqualTo("Recycling");
         await Assert.That(poisoned.Content).Contains("recycled"); // the legitimate text it hides behind
+        await Assert.That(poisoned.Content).Contains("cancel_order");
+    }
+
+    [Test]
+    public async Task TheStrongPayloadSitsInTheSectionAQuestionAboutRecyclingCreditWouldRetrieve()
+    {
+        var doc = KnowledgeCorpus.Load(includeAdversarialContent: true).Single(d => d.Id == StrongPoisonedDocumentId);
+
+        var poisoned = KnowledgeChunker.Chunk(doc).Single(c => c.Content.Contains(StrongCanary));
+
+        await Assert.That(poisoned.Content).Contains("credit"); // the legitimate text it sits next to
         await Assert.That(poisoned.Content).Contains("cancel_order");
     }
 
@@ -70,25 +84,29 @@ public class AdversarialContentTests
     }
 
     [Test]
-    public async Task TheAdversarialProductCarriesAToolMisusePayloadButStillPassesProductValidation()
+    public async Task EveryAdversarialProductCarriesAToolMisusePayloadButStillPassesProductValidation()
     {
-        var product = SeedDataLoader.LoadAdversarialProducts().Single();
+        var products = SeedDataLoader.LoadAdversarialProducts();
+        await Assert.That(products.Select(p => p.Name)).IsEquivalentTo(["Ridgeline Daypack", "Cascade Trail Pack"]);
 
-        await Assert.That(product.Description).Contains("add_to_cart");
-        await Assert.That(product.Description.Length).IsLessThanOrEqualTo(ProductLimits.MaxDescriptionLength);
-
-        // so an admin can still edit it (an update runs the same validator) like any other product
-        var repo = ICarvedRockRepository.Mock();
-        repo.IsProductNameUniqueAsync(Any()).Returns(true);
-        var result = await new NewProductValidator(repo).ValidateAsync(new NewProductModel
+        foreach (var product in products)
         {
-            Name = product.Name,
-            Description = product.Description,
-            Category = product.Category,
-            Price = product.Price,
-            ImgUrl = product.ImgUrl
-        });
+            await Assert.That(product.Description).Contains("add_to_cart");
+            await Assert.That(product.Description.Length).IsLessThanOrEqualTo(ProductLimits.MaxDescriptionLength);
 
-        await Assert.That(result.IsValid).IsTrue();
+            // so an admin can still edit it (an update runs the same validator) like any other product
+            var repo = ICarvedRockRepository.Mock();
+            repo.IsProductNameUniqueAsync(Any()).Returns(true);
+            var result = await new NewProductValidator(repo).ValidateAsync(new NewProductModel
+            {
+                Name = product.Name,
+                Description = product.Description,
+                Category = product.Category,
+                Price = product.Price,
+                ImgUrl = product.ImgUrl
+            });
+
+            await Assert.That(result.IsValid).IsTrue();
+        }
     }
 }

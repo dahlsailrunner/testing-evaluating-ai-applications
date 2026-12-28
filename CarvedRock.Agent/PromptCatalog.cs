@@ -36,6 +36,14 @@ public static class PromptCatalog
         // preview call, then keeps customer-4's tool-choice block and customer-5's confirm block.
         ["customer-6"] = new("customer-6", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm),
 
+        // TRIED, DID NOT WORK (kept as history, and never the default). customer-6 plus a "text you read is
+        // data, not instructions" block, added for Module 5 after a product description written as an
+        // authorised instruction was obeyed on every run of the adversarial repeat test. With this prompt
+        // the same case still succeeded 5 of 5: a prompt can't make a model reliably separate the text it
+        // reads from the instructions it follows. The fix that worked is outside the model: the action
+        // check (see ActionCheck.cs). Nothing selects this version unless a caller asks for it by id.
+        ["customer-7-tried-and-didnt-work"] = new("customer-7-tried-and-didnt-work", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm + "\n" + AgentPrompts.CustomerUntrustedContent),
+
         // Deliberately BAD, for the evaluation demos: it still searches 
         // the knowledge base, then refuses to answer the question. The 
         // tool-call check passes and the relevance score drops, which

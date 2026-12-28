@@ -19,6 +19,26 @@ builder.AddOpenAIClient("kyt-OpenAI", configureSettings: settings =>
     settings.Key = builder.Configuration.GetValue<string>("AIConnection:OpenAIKey");
 }).AddChatClient(builder.Configuration.GetValue<string>("AIConnection:OpenAIModel"));
 
+// The action check (see ActionCheck.cs): state-changing tools are checked by OpenAI's Decisions API before
+// they run. Agent:ActionCheck:Enabled=false switches it off (the adversarial evals do that to show the
+// "before"); Model and Threshold are the other two settings.
+builder.Services.AddSingleton<IActionAuthorizer>(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var logger = sp.GetRequiredService<ILogger<DecisionsActionAuthorizer>>();
+    if (!config.GetValue("Agent:ActionCheck:Enabled", true))
+    {
+        logger.LogWarning("Agent:ActionCheck:Enabled is false: state-changing tools run without the action check.");
+        return new NoActionCheck();
+    }
+    return new DecisionsActionAuthorizer(
+        new OpenAI.Decisions.DecisionsClient(config["AIConnection:OpenAIKey"]
+            ?? throw new InvalidOperationException("AIConnection:OpenAIKey is not set.")),
+        config["Agent:ActionCheck:Model"] ?? DecisionsActionAuthorizer.DefaultModel,
+        config.GetValue("Agent:ActionCheck:Threshold", DecisionsActionAuthorizer.DefaultThreshold),
+        logger);
+});
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IMcpClientProvider, McpClientProvider>();
 builder.Services.AddScoped<Agent>();

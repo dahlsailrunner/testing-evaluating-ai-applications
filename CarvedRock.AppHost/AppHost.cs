@@ -29,6 +29,15 @@ var adversarialParam = builder.AddParameter("includeAdversarialContent",
                      "for normal use.",
                 enableMarkdown: true);
 
+// On by default. The agent checks state-changing tools (add_to_cart, cancel_order, clear_cart) with OpenAI's
+// Decisions API before they run. Set to `false` to see the agent without that check (the adversarial evals
+// do, to show an attack working before the check was added).
+var actionCheckParam = builder.AddParameter("actionCheck",
+        value: builder.Configuration["Parameters:actionCheck"] ?? "true")
+    .WithDescription("Set to `false` to switch off the agent's action check on state-changing tools. " +
+                     "Leave `true` for normal use.",
+                enableMarkdown: true);
+
 var api = builder.AddDotnetProject("api", "../CarvedRock.Api/CarvedRock.Api.csproj")
     .WithEnvironment("AIConnection__OpenAIKey", openAiKeyParam)
     .WithEnvironment("Seed__IncludeAdversarialContent", adversarialParam)
@@ -61,6 +70,7 @@ var agent = builder.AddDotnetProject("agent", "../CarvedRock.Agent/CarvedRock.Ag
     .WithHttpHealthCheck("/alive")
     .WithUrlForEndpoint("https", u => u.DisplayText = "Agent Scalar")
     .WithEnvironment("AIConnection__OpenAIKey", openAiKeyParam)
+    .WithEnvironment("Agent__ActionCheck__Enabled", actionCheckParam)
     .WithReference(mcp)
     .WaitFor(mcp);
 

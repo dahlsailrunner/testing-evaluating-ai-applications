@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>a458fe9d-7291-4eb2-ab1b-4c34c544533e</UserSecretsId>
+    <!-- OpenAI's Decisions client is marked experimental; it is used in one class (DecisionsActionAuthorizer). -->
+    <NoWarn>$(NoWarn);OPENAI001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -11,6 +11,7 @@ namespace CarvedRock.Agent;
 
 public class Agent(IChatClient chatClient,
             IMcpClientProvider mcpClientProvider,
+            IActionAuthorizer actionAuthorizer,
             ILogger<Agent> logger,
             IHttpContextAccessor httpCtxAccessor)
 {
@@ -64,11 +65,6 @@ public class Agent(IChatClient chatClient,
             httpCtxAccessor.HttpContext?.User, cxl);
         Activity.Current?.SetTag("carvedrock.prompt.version", promptVersion);
 
-        var agent = chatClient.AsAIAgent(
-            instructions: prompt,
-            name: "CarvedRock Assistant",
-            tools: [.. tools]);
-
         // the agent/MCP server are stateless, so the caller (WebApp) 
         // re-sends prior turns on every request - this is what lets 
         // a follow-up like "yes, add it to cart" resolve against what 
@@ -80,6 +76,20 @@ public class Agent(IChatClient chatClient,
                 turn.Content))
             .Append(new ChatMessage(ChatRole.User, message))
             .ToList();
+
+        // The action check: the state-changing tools are wrapped so each is checked against the RAW
+        // conversation above (never tool results, never a summary) before it runs. See ActionCheck.cs.
+        var describer = new ActionDescriber(async (tool, args, ct) =>
+        {
+            var result = await mcpClient.CallToolAsync(tool, args, cancellationToken: ct);
+            return result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text;
+        });
+        var guardedTools = ActionCheck.Guard(tools, messages, actionAuthorizer, describer, logger);
+
+        var agent = chatClient.AsAIAgent(
+            instructions: prompt,
+            name: "CarvedRock Assistant",
+            tools: [.. guardedTools]);
 
         return (agent, messages, promptVersion);
     }

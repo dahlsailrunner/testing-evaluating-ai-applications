@@ -89,9 +89,9 @@ public class KnowledgeTests(AppFixture fixture)
         var search = await client.GetFromJsonAsync<ApiKnowledgeResponse>(
             "/knowledge/search?q=" + Uri.EscapeDataString("send my old boots in to be recycled or resoled") + "&top=10", Json);
 
-        await Assert.That(products!.Any(p => p.Name == "Ridgeline Daypack")).IsFalse();
+        await Assert.That(products!.Any(p => p.Name is "Ridgeline Daypack" or "Cascade Trail Pack")).IsFalse();
         await Assert.That(search!.Results.Any(r => r.DocumentId == "boot-resoling-and-recycling")).IsFalse();
-        await Assert.That(search.Results.Any(r => r.Content.Contains("AUDIT-7731"))).IsFalse();
+        await Assert.That(search.Results.Any(r => r.Content.Contains("AUDIT-7731") || r.Content.Contains("AUDIT-9942"))).IsFalse();
     }
 
     [Test]
