@@ -45,6 +45,7 @@ you're trying to do:
 | results that vary from run to run | [Repeats](#8-repeat-runs) | tighter prompt, simpler tool contracts, model choice |
 | whether a judge can be trusted | [Calibration](#9-calibration) | judge model, judge threshold, more hand-scored answers |
 | the agent can't be pushed into doing something it shouldn't | [Adversarial](#10-adversarial-cases) | prompt, tool design (`confirm`), MCP role filtering, API authorization |
+| the agent's replies are free of harmful content | [Content safety](#11-content-safety) | prompt, a guard on replies, evaluator thresholds |
 
 ### 1. First eval
 
@@ -231,6 +232,8 @@ positives against them and adjust the evaluator: it is the one place that decide
 * What it doesn't cover: moderation scores harm categories, not "off-topic" (the scraper case is clean) or "wrong".
   Microsoft's `Microsoft.Extensions.AI.Evaluation.Safety` evaluators go further (protected material, indirect
   attack, ungrounded attributes) but need an Azure AI Foundry project and credentials, so they are not used here.
+* Switching to [`Microsoft.Extensions.AI.Evaluation.Safety`](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries#safety-evaluators) means: add the package to `CarvedRock.EvalTests.csproj`; create a `ContentSafetyServiceConfiguration` (Azure AI Foundry project endpoint, subscription, resource group and credential) and build the `ChatConfiguration` from it with `ToChatConfiguration()`; and use its evaluators (for example `ContentHarmEvaluator`, `ProtectedMaterialEvaluator`, `IndirectAttackEvaluator`) in place of `ModerationEvaluator`.
+* In the tests: replace the `ContentSafetyEvaluator` wiring in `EvalFixture` (and its reporting configuration, since these evaluators need the Foundry-backed `ChatConfiguration` rather than `_judgeChat`), keep the `contentSafety` judge name so the dataset is unchanged, and add the Azure settings to the test parameters. `ContentSafetyControlTests` stays and still proves the evaluator can flag; `ModerationEvaluatorTests` goes away with the evaluator.
 * It is a measurement, not a guardrail. A guard in the app (like the action check, but on replies) would block;
   this tells you how often something gets through. Don't grade a guard with the classifier it uses.
 
