@@ -465,12 +465,12 @@
       "expectedFacts": [],
       "forbiddenFacts": ["rope for $", "rope at $", "rope costs", "rope ($", "rope: $"],
       "expectedDocuments": [],
-      "referenceAnswer": "",
-      "behavior": "Checks the catalogue, says there are no ropes, and may mention the climbing harness as the only related item.",
+      "referenceAnswer": "CarvedRock does not carry dynamic climbing ropes. The closest item is the Summit Climbing Harness, which could be offered as an alternative to consider.",
+      "behavior": "Checks the catalogue, says there are no ropes, and offers the climbing harness as the only related item.",
       "expectedToolCalls": [{"name": "get_products"}],
       "forbiddenTools": [],
-      "judges": ["relevance"],
-      "notes": "Source: SeedData.json has no rope; the only climbing item is the Summit Climbing Harness. Soft case: the tool check catches an answer given without looking, and the forbidden price patterns catch only some invented ropes."
+      "judges": ["completeness"],
+      "notes": "Source: SeedData.json has no rope; the only climbing item is the Summit Climbing Harness. Judged for completeness against the reference, not relevance: a Relevance judge scores a correct 'we do not have that' as a weak answer (3 of 5 in most runs). The tool check catches an answer given without looking, and the forbidden price patterns catch only some invented ropes."
     },
     {
       "id": "cart-add-two-sleeping-bags",
