@@ -5,6 +5,16 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main]
+  workflow_dispatch: # run it by hand from the Actions tab
+  # A scheduled run (say nightly or weekly) would add this trigger and use higher repeat counts:
+  # see EVAL_REPEATS and EVAL_MIN_PASSES in the test step below.
+  # schedule:
+  #   - cron: "0 6 * * *"
+
+# The evals cost money on every run, so a newer push to the same pull request cancels the older run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -34,16 +44,23 @@ jobs:
       - name: Create and trust https certificate
         run: dotnet dev-certs https --trust
 
-      - name: Run tests with coverage
+      # The whole suite, including the LLM-judged evals (slow and paid: about $1 and several minutes). Only the
+      # judge calibration tests stay out; they have their own script and run when the judge changes.
+      - name: Run tests and evals with coverage
         env:
           Parameters__openaiKey: ${{ secrets.OPENAI_KEY }}
+          # Fewer repeats than a local full run (5, needing 4) to keep a pull request run short and cheap.
+          # A scheduled run would use more, for example EVAL_REPEATS: "5" and EVAL_MIN_PASSES: "4".
+          # The adversarial repeats need every run clean whatever EVAL_MIN_PASSES says.
+          EVAL_REPEATS: "3"
+          EVAL_MIN_PASSES: "2"
         run: |
           dotnet test \
             --configuration Release \
             --no-build \
             --results-directory ./TestResults \
             -- \
-            --treenode-filter "/*/*/*/*[(Category!=Evals)&(Category!=Calibration)]" \
+            --treenode-filter "/*/*/*/*[(Category!=Calibration)]" \
             --coverage \
             --coverage-output-format cobertura \
             --coverage-settings testconfig.json \
@@ -59,10 +76,27 @@ jobs:
           tag: "${{ github.run_number }}_${{ github.run_id }}" # Optional tag or build version.
           toolpath: "reportgeneratortool" # Default directory for installing the dotnet tool.
 
+      # The AI evaluation report (every scenario, metric and reason), plus the token usage the evals saved.
+      - name: AI evaluation report and token usage
+        if: always()
+        shell: pwsh
+        run: |
+          ./eval-report.ps1
+          $usageFile = Get-ChildItem EvalResults/usage -Filter *.json | Sort-Object Name | Select-Object -Last 1
+          if ($usageFile) {
+            $summary = $env:GITHUB_STEP_SUMMARY
+            "### Eval token usage`n`n| role | model | calls | input tokens | output tokens |`n| --- | --- | --- | --- | --- |" | Add-Content $summary
+            foreach ($u in (Get-Content $usageFile.FullName -Raw | ConvertFrom-Json).usage) {
+              "| $($u.role) | $($u.model) | $($u.calls) | $($u.inputTokens) | $($u.outputTokens) |" | Add-Content $summary
+            }
+          }
+
       - name: Stage combined artifacts
         if: always()
         run: |
-          mkdir -p combined-report/coverage combined-report/merged-report combined-report/playwright
+          mkdir -p combined-report/coverage combined-report/merged-report combined-report/playwright combined-report/evals combined-report/tunit
+          cp -r EvalResults/. combined-report/evals/ 2>/dev/null || true
+          cp TestResults/*.tunit-report.json combined-report/tunit/ 2>/dev/null || true
           cp -r coveragereport/. combined-report/coverage/ 2>/dev/null || true
           cp -r ${{ runner.temp }}/tunit-aggregate/**/merged-report.html combined-report/merged-report/ 2>/dev/null || true
           cp -r ./tests/CarvedRock.AppTests/bin/Release/net11.0/playwright-artifacts/. combined-report/playwright/ 2>/dev/null || true
