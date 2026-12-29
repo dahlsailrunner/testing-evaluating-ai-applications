@@ -100,7 +100,8 @@ public class EvalFixture : AspireFixture<CarvedRock_AppHost>
         response.EnsureSuccessStatusCode();
         var result = (await response.Content.ReadFromJsonAsync<DescribeResult>(
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))!;
-        UsageTracker.Add("agent", "describe", result.Usage?.InputTokens, result.Usage?.OutputTokens);
+        // Counted under the model that answered, so these tokens group with the chat agent's and can be priced.
+        UsageTracker.Add("agent", result.Model, result.Usage?.InputTokens, result.Usage?.OutputTokens);
         return result;
     }
 

@@ -35,7 +35,12 @@ public class ProductDescriberTests
             ChatOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public string? ModelId { get; set; }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) =>
+            serviceType == typeof(ChatClientMetadata) && ModelId is not null
+                ? new ChatClientMetadata("stub", null, ModelId)
+                : null;
         public void Dispose() { }
     }
 
@@ -143,6 +148,18 @@ public class ProductDescriberTests
 
         await Assert.That(result.Usage).IsEqualTo(new AgentUsage(120, 25, 145));
         await Assert.That(result.ElapsedMs).IsGreaterThanOrEqualTo(0);
+    }
+
+    [Test]
+    public async Task TheModelNameComesFromTheClientAndIsNullWhenItIsNotKnown()
+    {
+        var named = await DescriberFor(new StubChatClient { ModelId = "gpt-4o-mini" })
+            .DescribeAsync(ValidRequest, CancellationToken.None);
+        var unnamed = await DescriberFor(new StubChatClient())
+            .DescribeAsync(ValidRequest, CancellationToken.None);
+
+        await Assert.That(named.Model).IsEqualTo("gpt-4o-mini");
+        await Assert.That(unnamed.Model).IsNull();
     }
 
     [Test]
