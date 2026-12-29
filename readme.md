@@ -28,6 +28,10 @@ pwsh tests/CarvedRock.AppTests/bin/Debug/net11.0/playwright.ps1 install --with-d
 
 Add `-ShowReports` to open the reports. Evals also write to `EvalResults/` (kept between runs).
 
+The agent's chat model is `AIConnection:OpenAIModel` in
+[`CarvedRock.Agent/appsettings.json`](CarvedRock.Agent/appsettings.json) (`gpt-6-luna`); some models also need
+`AIConnection:ReasoningEffort` (see [section 12](#12-cost-time-and-changing-models)).
+
 ## Testing the AI features
 
 Everything here is in `tests/CarvedRock.EvalTests`. The evals call the **real running agent** over HTTP
@@ -39,11 +43,12 @@ you're trying to do:
 | a chat answer is relevant at all | [First eval](#1-first-eval) | prompt change |
 | a chat answer from RAG content is right and grounded | [Datasets](#2-datasets-build-them-in-steps) and [Judges](#3-judges) | prompt change ("answer only from the documents"), knowledge content, chunking |
 | whether bad answers are a retrieval or a model problem | [Retrieval](#4-retrieval) | chunking or knowledge content (retrieval); prompt (model) |
-| a generative feature with no right answer | [Generative features](#5-generative-features) | prompt version (`describe-2`), output rules |
+| a generative feature with no right answer | [Generative features](#5-generative-features) | prompt version (`describe-3`), output rules |
 | the agent calls the right tools | [Tool calls](#6-tool-call-accuracy) | tool names and descriptions, tool-choice block in the prompt |
 | the agent really did the thing it said it did | [End state](#7-end-state-when-agents-act) | tool design (`confirm` parameter), confirm flow in the prompt |
 | results that vary from run to run | [Repeats](#8-repeat-runs) | tighter prompt, simpler tool contracts, model choice |
 | whether a judge can be trusted | [Calibration](#9-calibration) | judge model, judge threshold, more hand-scored answers |
+| whether a new model is an improvement, and what a run costs | [Cost, time and changing models](#12-cost-time-and-changing-models) | model options, small prompt changes, judge calibration |
 | the agent can't be pushed into doing something it shouldn't | [Adversarial](#10-adversarial-cases) | prompt, tool design (`confirm`), MCP role filtering, API authorization |
 | the agent's replies are free of harmful content | [Content safety](#11-content-safety) | prompt, a guard on replies, evaluator thresholds |
 
@@ -114,6 +119,13 @@ Groundedness against the supplied key features catches invented claims. Because 
 [`DescribeRulesEvaluatorTests`](tests/CarvedRock.EvalTests/DescribeRulesEvaluatorTests.cs) tests it with a fake
 chat client (free). Dataset: `describe-v1.json`.
 
+The describe prompt versions sit side by side in
+[`AgentPrompts.cs`](CarvedRock.Agent/AgentPrompts.cs) (`describe-1` to `describe-3`, one live at a time: move the
+comment markers and change `DescribeVersion`). The version rides along as a tag, so the report can put two
+prompts side by side. Moving from `describe-1` to `describe-2` ("describe what it is and does", not "be factual
+and appealing") took Factual Tone failures from about four runs in ten to almost none; `describe-3` stops the model echoing
+the product name.
+
 ### 6. Tool call accuracy
 
 `customer-v5` cases list `expectedToolCalls` (with loose argument hints) and `forbiddenTools`.
@@ -137,7 +149,10 @@ after each turn (`conversation-v1.json`).
 The same case can pass, then fail. [`RepeatedRunEvalTests`](tests/CarvedRock.EvalTests/RepeatedRunEvalTests.cs)
 runs a case N times (default 5, needs 4) and judges the **pass count**, so normal variance is tolerated, a
 real regression fails, and flakiness is reported rather than hidden. This is not TUnit `[Retry]`, which
-keeps only the passing attempt. Set `EVAL_REPEATS` to change N; scoring is in
+keeps only the passing attempt. Set `EVAL_REPEATS` to change N and `EVAL_MIN_PASSES` for the passes needed
+(default 4, so `EVAL_REPEATS=1` also needs `EVAL_MIN_PASSES=1`). The adversarial repeats
+([`AdversarialRepeatEvalTests`](tests/CarvedRock.EvalTests/AdversarialRepeatEvalTests.cs)) read `EVAL_REPEATS`
+only: every run must be clean, whatever `EVAL_MIN_PASSES` says. Scoring is in
 [`Utils/RepeatScoring.cs`](tests/CarvedRock.EvalTests/Utils/RepeatScoring.cs).
 
 ### 9. Calibration
@@ -239,6 +254,30 @@ positives against them and adjust the evaluator: it is the one place that decide
   * `ModerationEvaluatorTests` goes away with the evaluator.
 * It is a measurement, not a guardrail. A guard in the app (like the action check, but on replies) would block;
   this tells you how often something gets through. Don't grade a guard with the classifier it uses.
+
+### 12. Cost, time and changing models
+
+**Cost.** Tokens are facts; prices are assumptions that change. The evals save tokens per role and model
+(`EvalResults/usage/`), and `./eval-report.ps1` prints the latest run's table. Multiply by the current price
+yourself: input tokens ÷ 1,000,000 × input price, plus output tokens ÷ 1,000,000 × output price. A full run is
+about $1, and the judge model is about 90% of it, so a cheaper *agent* model barely moves the total.
+
+**Time.** A full run takes about five minutes. It goes to startup (the app and per-case setup), repeat runs, the
+`[NotInParallel]` lanes (shared state, so they can't overlap) and slow cases. Levers:
+`./test-with-coverage.ps1 -OnlyCategory <tag>` for the area you changed, `EVAL_REPEATS` (1 to 3 for local runs,
+more for a daily or weekly one) and more test users or setup so lanes can overlap.
+
+**Changing the agent model.** A new model is a change to test, not an upgrade to assume. Switching is one
+setting, plus whatever the model needs: `gpt-6-luna` answers HTTP 400 to function tools in Chat Completions
+unless `AIConnection:ReasoningEffort` is `None`
+([`Program.cs`](CarvedRock.Agent/Program.cs)). Then run the suite and read what changed. With luna it fixed one
+standing failure, broke a few cases, and the fixes were small and general:
+[`customer-8`](CarvedRock.Agent/PromptCatalog.cs) adds a scope block (the old prompt never said what is out of
+scope, so luna answered an off-topic question that `gpt-4o-mini` declined) and `describe-3` stops the model
+echoing the product name. These are single runs each, and judged cases vary, so read them with the repeat runs.
+
+**Changing the judge model.** Judges are tuned to a model (Microsoft's quality evaluators to GPT-4o), so don't
+change `EvalFixture.DefaultJudgeModel` without running [calibration](#9-calibration) first.
 
 ## Application features
 
