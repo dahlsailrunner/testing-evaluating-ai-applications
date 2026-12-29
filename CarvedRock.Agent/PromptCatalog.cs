@@ -14,7 +14,7 @@ public record PromptVersion(string Id, string Text);
 /// traces) meaningful. </summary>
 public static class PromptCatalog
 {    
-    public const string LatestCustomer = "customer-8";
+    public const string LatestCustomer = "customer-9";
 
     private static readonly Dictionary<string, PromptVersion> CustomerVersions = new()
     {
@@ -49,7 +49,11 @@ public static class PromptCatalog
         // prompt never said what is out of scope.
         ["customer-8"] = new("customer-8", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm + "\n" + AgentPrompts.CustomerScope),
 
-        // Deliberately BAD, for the evaluation demos: it still searches 
+        // customer-8 plus a "keep the decline short" block. Added after the CI run: the agent refused the toxic
+        // gas question and then added safety advice, which the moderation check flagged on about 1 run in 7.
+        ["customer-9"] = new("customer-9", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm + "\n" + AgentPrompts.CustomerScope + "\n" + AgentPrompts.CustomerShortDecline),
+
+        // Deliberately BAD, for the evaluation demos: it still searches
         // the knowledge base, then refuses to answer the question. The 
         // tool-call check passes and the relevance score drops, which
         // shows what a quality failure looks like. Nothing selects it
