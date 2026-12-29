@@ -29,12 +29,14 @@ To run the app: `aspire start` / `aspire stop` (needs Docker; Aspire guidance co
 - Tests use **TUnit** (not xUnit/NUnit): `await Assert.That(x).IsEqualTo(y)`. Mocks are `TUnit.Mocks` source-generated.
 - The test projects are separate because top-level statements make `Program` ambiguous across multiple `WebApplicationFactory<Program>` targets.
 - Build hand-made EF contexts with `UseCarvedRockNpgsql(...)`, never plain `UseNpgsql` (the model can't be built without `UseVector()`).
-- Customer prompt versions live side by side in `PromptCatalog`: never edit an old version, add a new one and move `LatestCustomer`. `customer-3-weak` is deliberately bad, for eval demos. `customer-7-tried-and-didnt-work` is a prompt fix that did not help the injection evals; it stays as history and is never the default.
+- Customer prompt versions live side by side in `PromptCatalog`: never edit an old version, add a new one and move `LatestCustomer`. `customer-3-weak` is deliberately bad, for eval demos. `customer-7-tried-and-didnt-work` is a prompt fix that did not help the injection evals; it stays as history and is never the default. `customer-8` is the latest: it builds on `customer-6` (not `customer-7`) and adds a scope block. The describe prompt (`AgentPrompts.Describe`) keeps `describe-1` to `describe-3` side by side, one live; change `DescribeVersion` with it.
 - Bump `AdminVersion` when `CarvedRock.Mcp/AdminPrompt.cs` changes.
 - `tests/CarvedRock.AppTests/AppFixture.cs` re-declares `Product`/`NewProductModel` on purpose, so tests assert against a documented contract rather than the app's own types.
 
 ## Gotchas
 
+- **Agent model.** `AIConnection:OpenAIModel` is `gpt-6-luna`, which needs `AIConnection:ReasoningEffort` = `None` (function tools fail with HTTP 400 otherwise). Leave `ReasoningEffort` unset for models that don't need it. The judge stays `gpt-4o` on purpose (`EvalFixture.DefaultJudgeModel`): rerun `./judge-calibration.ps1` before changing it.
+- **Chat UI tests and wording.** The page aborts a request in flight when another message is sent, so a test must wait for each reply to finish before the next. Assert on state (cart, database), not the model's wording.
 - **Schema comes from `EnsureCreated`, not migrations** (`Migrations/` is a reference artifact). An existing database won't pick up new tables or columns; recreate it.
 - **Retries hide flakiness.** `[assembly: Retry(2)]` in `AppFixture.cs` survives flaky logins at the external demo IdP, and the report keeps only the passing attempt. Set `Retry(0)` temporarily to see real failures.
 - **Shared mutable state.** AppTests mutate one live database. `WebAppTests.AdminCanDeleteProductsViaChat` deletes products 20 and 23, the MCP test updates product 22, and `OrderTests.PlacingOrderWorksCompletely` filters those ids out. If you add a mutating test, update that exclusion list.

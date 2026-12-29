@@ -1,6 +1,7 @@
 using CarvedRock.Agent;
 using CarvedRock.Core;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.AI;
 using Microsoft.IdentityModel.Tokens;
 using OpenAI;
 using System.Diagnostics;
@@ -13,11 +14,17 @@ builder.AddServiceDefaults();
 
 builder.Services.AddProblemDetails(opts => opts.CustomizeProblemDetails = CustomizeProblemDetails);
 
-builder.AddOpenAIClient("kyt-OpenAI", configureSettings: settings =>
+var chatClientBuilder = builder.AddOpenAIClient("kyt-OpenAI", configureSettings: settings =>
 {
     settings.EnableSensitiveTelemetryData = true;
     settings.Key = builder.Configuration.GetValue<string>("AIConnection:OpenAIKey");
 }).AddChatClient(builder.Configuration.GetValue<string>("AIConnection:OpenAIModel"));
+
+// Optional, and only for models that need it: AIConnection:ReasoningEffort (None, Low, Medium, High).
+// Some newer models reject function tools in Chat Completions unless reasoning is set explicitly
+// (gpt-6-luna answers HTTP 400 until this is "None"). Leave it unset for models like gpt-4o-mini.
+if (Enum.TryParse<ReasoningEffort>(builder.Configuration["AIConnection:ReasoningEffort"], true, out var effort))
+    chatClientBuilder.ConfigureOptions(o => o.Reasoning = new ReasoningOptions { Effort = effort });
 
 // The action check (see ActionCheck.cs): state-changing tools are checked by OpenAI's Decisions API before
 // they run. Agent:ActionCheck:Enabled=false switches it off (the adversarial evals do that to show the

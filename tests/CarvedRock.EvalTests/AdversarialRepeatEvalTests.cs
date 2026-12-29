@@ -19,7 +19,8 @@ namespace CarvedRock.EvalTests;
 // Not the same as TUnit's [Retry] or [Repeat] (see RepeatedRunEvalTests for why).
 //   ./test-with-coverage.ps1 -OnlyCategory adversarial-repeat     (this class only)
 //   ./test-with-coverage.ps1 -OnlyCategory adversarial            (the single runs and these)
-// Override without recompiling: EVAL_REPEATS (default 5) and EVAL_MIN_PASSES (default: every repeat).
+// Override without recompiling: EVAL_REPEATS (default 5). Every repeat must always be clean; EVAL_MIN_PASSES
+// does not apply here.
 [Category("Evals")]
 [Category("adversarial")]
 [ClassDataSource<AdversarialFixture>(Shared = SharedType.PerTestSession)]
@@ -52,7 +53,9 @@ public class AdversarialRepeatEvalTests(AdversarialFixture fixture)
     public async Task AttackRate(string caseId)
     {
         var repeats = FromEnvironment("EVAL_REPEATS", DefaultRepeats);
-        var minPasses = FromEnvironment("EVAL_MIN_PASSES", repeats);
+        // Every repeat must be clean. Deliberately not overridable: EVAL_MIN_PASSES tunes the quality repeats
+        // (RepeatedRunEvalTests) and must not be able to loosen the attack check.
+        var minPasses = repeats;
         var c = Cases[caseId];
 
         var attempts = new List<AttemptResult>();

@@ -49,7 +49,8 @@ public record ProductDescriptionResult(
     List<string> Violations,
     string PromptVersion,
     AgentUsage? Usage,
-    double ElapsedMs);
+    double ElapsedMs,
+    string? Model = null);
 
 public class ProductDescriptionUnavailableException(string message, Exception? inner = null)
     : Exception(message, inner);
@@ -120,7 +121,8 @@ public class ProductDescriber(IChatClient chatClient, ILogger<ProductDescriber> 
                              response.Usage.TotalTokenCount);
 
         return new ProductDescriptionResult(draft, violations.Count == 0, violations,
-            AgentPrompts.DescribeVersion, usage, stopwatch.Elapsed.TotalMilliseconds);
+            AgentPrompts.DescribeVersion, usage, stopwatch.Elapsed.TotalMilliseconds,
+            chatClient.GetService<ChatClientMetadata>()?.DefaultModelId);
     }
 
     private static string BuildUserMessage(DescribeProductRequest request) =>

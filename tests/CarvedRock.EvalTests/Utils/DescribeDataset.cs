@@ -22,5 +22,5 @@ public record DescribeDataset(string DatasetVersion, string Changelog, List<Desc
 
 // Local copy of the endpoint's JSON contract, on purpose (same convention as AgentRun).
 public record DescribeResult(DescribeDraftBody Draft, bool IsValid, List<string> Violations,
-                             string PromptVersion, AgentUsage? Usage, double ElapsedMs);
+                             string PromptVersion, AgentUsage? Usage, double ElapsedMs, string? Model = null);
 public record DescribeDraftBody(string Description);
