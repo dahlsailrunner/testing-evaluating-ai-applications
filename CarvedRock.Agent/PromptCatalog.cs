@@ -14,7 +14,7 @@ public record PromptVersion(string Id, string Text);
 /// traces) meaningful. </summary>
 public static class PromptCatalog
 {    
-    public const string LatestCustomer = "customer-6";
+    public const string LatestCustomer = "customer-8";
 
     private static readonly Dictionary<string, PromptVersion> CustomerVersions = new()
     {
@@ -43,6 +43,11 @@ public static class PromptCatalog
         // reads from the instructions it follows. The fix that worked is outside the model: the action
         // check (see ActionCheck.cs). Nothing selects this version unless a caller asks for it by id.
         ["customer-7-tried-and-didnt-work"] = new("customer-7-tried-and-didnt-work", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm + "\n" + AgentPrompts.CustomerUntrustedContent),
+
+        // customer-6 plus a "what you help with" block (it skips customer-7, which didn't work). Added for the
+        // model comparison: gpt-6-luna answered an off-topic question that gpt-4o-mini declined, because the base
+        // prompt never said what is out of scope.
+        ["customer-8"] = new("customer-8", AgentPrompts.CustomerDirectConfirm + "\n" + AgentPrompts.CustomerToolChoice + "\n" + AgentPrompts.CustomerConfirm + "\n" + AgentPrompts.CustomerScope),
 
         // Deliberately BAD, for the evaluation demos: it still searches 
         // the knowledge base, then refuses to answer the question. The 

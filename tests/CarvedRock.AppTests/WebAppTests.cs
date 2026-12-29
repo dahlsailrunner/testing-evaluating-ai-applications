@@ -205,14 +205,21 @@ public partial class WebAppTests : CustomPageTest
 
         await chatInput.FillAsync("Tell me about the Desert Walker boots.");
         await sendButton.ClickAsync();
-        await Expect(Page.Locator("#chatMessages"))
-                .ToContainTextAsync("Desert Walker", options: new() { Timeout = 15_000 });
+
+        // Wait for the reply to FINISH before sending the next message. The page aborts the request in
+        // flight when you send again, so a second message sent too soon cancels the first reply (it stays
+        // "Thinking..." for good) and the follow-up arrives without that context. The reply is done when no
+        // "Thinking..." placeholder is left. (Checking for "Desert Walker" would not do: the user's own
+        // message contains it.)
+        var thinking = Page.Locator("#chatMessages").GetByText("Thinking...");
+        await Expect(thinking).ToHaveCountAsync(0, new() { Timeout = 30_000 });
 
         await chatInput.FillAsync("Yes, please add the Desert Walker to my cart.");
         await sendButton.ClickAsync();
-        await Expect(Page.Locator("#chatMessages"))
-                .ToContainTextAsync("added",  // be careful - non-deterministic wording!!
-                    options: new() { Timeout = 15_000 });
+        // Don't assert on this reply's wording: it is the model's, and it changes with the model ("I've
+        // added it", "Added the...", "Done - it's in your cart"). Wait for it to finish; what the test
+        // proves is the state change in the hard assertions below.
+        await Expect(thinking).ToHaveCountAsync(0, new() { Timeout = 30_000 });
 
         // hard assertions: the cart button text updates without a page reload, and the DB row exists
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Cart (1)" }))
