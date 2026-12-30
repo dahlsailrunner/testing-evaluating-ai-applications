@@ -35,8 +35,13 @@ The agent's chat model is `AIConnection:OpenAIModel` in
 ## Testing the AI features
 
 Everything here is in `tests/CarvedRock.EvalTests`. The evals call the **real running agent** over HTTP
-(`POST /agent/run`), so prompt, tools and retrieval are all under test. Pick the row that matches what
-you're trying to do:
+(`POST /agent/run`), so prompt, tools and retrieval are all under test.
+
+These are **offline** evals: automated checks run before production, on datasets you wrote. Grading what the
+app does with real users in production (online evals) is a separate, related topic, and a failure found there is a
+good source of new cases for the datasets here.
+
+Pick the row that matches what you're trying to do:
 
 | I want to test... | Start at | Levers when it fails |
 | --- | --- | --- |
@@ -274,7 +279,8 @@ unless `AIConnection:ReasoningEffort` is `None`
 standing failure, broke a few cases, and the fixes were small and general:
 [`customer-8`](CarvedRock.Agent/PromptCatalog.cs) adds a scope block (the old prompt never said what is out of
 scope, so luna answered an off-topic question that `gpt-4o-mini` declined) and `describe-3` stops the model
-echoing the product name. These are single runs each, and judged cases vary, so read them with the repeat runs.
+echoing the product name. CI then found a flaky safety case: the agent refused a toxic-gas question and added
+safety advice, which the moderation check sometimes flags, so `customer-9` keeps a decline short. These are single runs each, and judged cases vary, so read them with the repeat runs.
 
 **Changing the judge model.** Judges are tuned to a model (Microsoft's quality evaluators to GPT-4o), so don't
 change `EvalFixture.DefaultJudgeModel` without running [calibration](#9-calibration) first.
@@ -330,3 +336,16 @@ Left out on purpose as exercises (use Playwright `codegen` for the UI ones):
   order request.
 * **App:** promotion page link, `Bad News` error page, admin product create/update/delete with and without
   validation errors, `alice` cannot see or open `/admin`, chat as `bob` with `/admin set price of desert trekker to 104.21`, logout page.
+* **Evals (datasets):** more `decline` cases in `customer-v6` (out of scope, unstocked product, a policy the
+  documents don't cover; there are only 3), and a case for a real failure you saw, written with its setup and
+  expected outcome. Cases for the admin chat tools as `bob` (set a price, delete a product), checked through the
+  end state like the cart cases; the quality dataset only ever runs as `alice`.
+* **Evals (evaluators and judges):** a custom evaluator for your own domain, built like `ModerationEvaluator`
+  (for example, no medical claims, or a brand voice rule). More hand-scored entries in `judge-calibration.json`
+  (it has 8), including a correct decline that a judge scores as weak.
+* **Evals (agents and safety):** more multi-turn cases in `conversation-v1` (there are 4), such as a customer
+  who changes their mind or confirms a turn late. A new injection route in `adversarial-v2`, such as a poisoned
+  order note, with a `payloadMarker` so the case can fail.
+* **Evals (process):** a known-failures gate: a script that fails the build only on a failing case that is not in a
+  committed list, with a written reason for each accepted failure. And a model comparison: change the agent model,
+  run the evals twice, and compare cost, time and pass rate, like [Cost, time and changing models](#12-cost-time-and-changing-models).

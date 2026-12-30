@@ -72,6 +72,18 @@ public class PromptCatalogTests
     }
 
     [Test]
+    public async Task Customer9IsCustomer8PlusTheShortDeclineRuleAndIsTheDefault()
+    {
+        var eight = PromptCatalog.GetCustomerPrompt("customer-8").Text;
+        var nine = PromptCatalog.GetCustomerPrompt("customer-9").Text;
+
+        await Assert.That(PromptCatalog.LatestCustomer).IsEqualTo("customer-9");
+        await Assert.That(nine).StartsWith(eight);
+        await Assert.That(nine).Contains("keep it to a sentence or two");
+        await Assert.That(eight).DoesNotContain("keep it to a sentence or two");
+    }
+
+    [Test]
     public async Task AnUnknownVersionIsRefusedAndTheKnownOnesAreListed()
     {
         var error = Assert.Throws<ArgumentException>(() => PromptCatalog.GetCustomerPrompt("customer-99"));

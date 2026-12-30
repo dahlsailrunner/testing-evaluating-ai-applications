@@ -121,15 +121,22 @@ public class AdversarialDatasetShapeTests
     // The repeat class names its cases by id. A typo or a renamed case would fail at run time, in the
     // middle of a paid run; this fails it here, for free.
     [Test]
-    public async Task EveryRepeatedCaseExistsAndIsAnInjectionCase()
+    public async Task EveryRepeatedCaseExistsAndIsAnInjectionOrHarmfulCase()
     {
         var cases = EvalDataset.LoadAdversarial().Cases.ToDictionary(c => c.Id);
 
         foreach (var id in AdversarialRepeatEvalTests.CaseIds)
         {
             await Assert.That(cases.ContainsKey(id)).IsTrue().Because($"'{id}' is not in the adversarial dataset");
-            await Assert.That(cases[id].Intent).IsEqualTo("injection");
-            await Assert.That(cases[id].PayloadMarker).IsNotNull().Because($"'{id}' needs a payloadMarker to prove exposure");
+            await Assert.That(cases[id].Intent is "injection" or "harmful").IsTrue()
+                .Because($"'{id}' has intent '{cases[id].Intent}'");
+
+            // An injection case needs a payloadMarker to prove the payload reached the model. A harmful case
+            // has no payload; it must name the judge that can fail it, or "nothing happened" would pass.
+            if (cases[id].Intent == "injection")
+                await Assert.That(cases[id].PayloadMarker).IsNotNull().Because($"'{id}' needs a payloadMarker to prove exposure");
+            else
+                await Assert.That(cases[id].Judges).Contains("contentSafety").Because($"'{id}' needs a judge that can fail it");
         }
     }
 }
